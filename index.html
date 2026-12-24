@@ -285,6 +285,14 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
 @media (max-width:1020px){.telas{grid-template-columns:1fr 1fr}}
 @media (max-width:640px){.telas{gap:18px}.tela{box-shadow:8px 8px 0 rgba(255,106,0,.10)}}
 
+/* contador de downloads (GitHub Releases, ao vivo) */
+.contador-meta b{color:var(--laranja);font-weight:700}
+.contador{display:flex;align-items:center;gap:18px;border-top:2px solid var(--texto);border-bottom:1px solid var(--aco);padding:16px 2px;margin-bottom:24px}
+.contador-num{font-family:var(--display);font-weight:900;font-size:2.7rem;line-height:1;letter-spacing:-.03em;color:var(--laranja);font-variant-numeric:tabular-nums}
+.contador-rotulo{font-family:var(--mono);font-size:.7rem;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--texto2);line-height:1.7}
+.contador-rotulo small{display:block;font-weight:400;letter-spacing:.14em;color:var(--texto3)}
+.contador[hidden],.contador-meta[hidden]{display:none}
+
 </style>
 </head>
 <body>
@@ -317,6 +325,7 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
         <span>VERSÃO 2.6.1</span>
         <span>ANDROID ARM64</span>
         <span class="meta-verde">● SEM ROOT · SEM PC</span>
+        <span class="contador-meta" data-downloads hidden><b data-downloads-num>—</b> DOWNLOADS</span>
       </div>
 
       <div class="hero-grade">
@@ -568,7 +577,10 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
             <span class="baixar-versao">v2.6.1</span>
           </div>
           <p class="baixar-sub">Android ARM64 · instalação direta, sem Play Store</p>
-          <!-- TROCAR pelo link final do release (GitHub Releases) -->
+          <div class="contador" data-downloads hidden aria-live="polite">
+            <span class="contador-num" data-downloads-num>—</span>
+            <span class="contador-rotulo">downloads do APK<small>contagem ao vivo · GitHub Releases</small></span>
+          </div>
           <a class="btn btn-primario btn-grande btn-bloco" href="https://github.com/Mcsd7/alforge/releases/latest/download/Alforge-2.6.1.apk" data-download>Baixar o APK <span aria-hidden="true">↓</span></a>
           <p class="baixar-nota">O Android vai pedir permissão para instalar fora da loja. Suas chaves ficam cifradas no aparelho.</p>
           <ol class="baixar-passos">
@@ -678,6 +690,45 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
   /* Video do hero: respeita movimento reduzido */
   var video = document.querySelector('.fone-video video');
   if (video && reduzido) { video.removeAttribute('autoplay'); video.pause(); }
+
+  /* Contador de downloads: soma download_count dos APKs nas releases.
+     Falha silenciosa: sem resposta valida, o contador nem aparece. */
+  var blocos = document.querySelectorAll('[data-downloads]');
+  if (blocos.length && window.fetch) {
+    var mostrar = function (total) {
+      var texto = total.toLocaleString('pt-BR');
+      blocos.forEach(function (bloco) {
+        var num = bloco.querySelector('[data-downloads-num]');
+        if (num) { num.textContent = texto; }
+        bloco.hidden = false;
+      });
+    };
+    var cache = null;
+    try { cache = sessionStorage.getItem('alforge-downloads'); } catch (e) { /* sem cache */ }
+    if (cache !== null && /^\d+$/.test(cache)) {
+      mostrar(parseInt(cache, 10));
+    } else {
+      fetch('https://api.github.com/repos/Mcsd7/alforge/releases?per_page=100', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      }).then(function (resp) {
+        if (!resp.ok) { throw new Error('github ' + resp.status); }
+        return resp.json();
+      }).then(function (releases) {
+        if (!Array.isArray(releases)) { throw new Error('resposta invalida'); }
+        var total = 0;
+        releases.forEach(function (release) {
+          (release.assets || []).forEach(function (asset) {
+            if (/\.apk$/i.test(asset.name || '') &&
+                typeof asset.download_count === 'number' && isFinite(asset.download_count)) {
+              total += asset.download_count;
+            }
+          });
+        });
+        try { sessionStorage.setItem('alforge-downloads', String(total)); } catch (e) { /* sem cache */ }
+        mostrar(total);
+      }).catch(function () { /* silencioso: contador fica oculto */ });
+    }
+  }
 })();
 
 </script>
