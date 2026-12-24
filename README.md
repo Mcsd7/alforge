@@ -1,50 +1,25 @@
-# Site de lançamento — ALFORGE
+# ALFORGE — IA grátis pra programar no celular
 
-Site estático (HTML/CSS/JS puro, sem build) pronto para publicar.
+**Alforje + forja: tudo no bolso, pronto pra construir.**
 
-## Estrutura
+Site oficial: https://mcsd7.github.io/alforge/
 
-```
-site/
-├── index.html        página única (hero c/ vídeo, como funciona, terminais, telas, loja, provedores, download, FAQ)
-├── assets/
-│   ├── style.css     identidade ALFORGE (preto/laranja OFFTEC) — Industrial Premium / Swiss Editorial (grafite, laranja controlado)
-│   ├── app.js        revelar ao rolar + vídeo do hero (reduced-motion pausa)
-│   ├── alforge-logo.svg / alforge-icon-512.png   marca ALFORGE (alforje + fagulhas)
-│   ├── agente.mp4 + video-poster.jpg             demonstração da interface (renderização)
-│   └── prints/       telas renderizadas da UI real (agente/manual/loja/arquivos)
-├── alforge-site.html  arquivo único (tudo embutido, ~395 KB) p/ abrir direto no celular
-└── README.md
-```
+## Baixar
 
-## Antes de publicar (1 coisa)
+- **Versão atual: 2.6.6**
+- APK direto: https://github.com/Mcsd7/alforge/releases/latest/download/Alforge-2.6.6.apk
+- Todas as versões: https://github.com/Mcsd7/alforge/releases
 
-Trocar o link de download: em `index.html`, procurar `data-download` e o comentário
-`TROCAR pelo link final do release` — apontar o `href="#"` para o APK no GitHub Releases
-(ex.: `https://github.com/Mcsd7/<repo>/releases/download/v2.6.1/Alforge-2.6.1.apk`).
+## O que é
 
-## Como publicar no GitHub Pages
+Um ambiente completo de programação no celular, sem PC e sem root:
 
-1. Criar um repositório público (ex.: `alforge-site`) — ou usar a pasta
-   `docs/` do repositório do app, copiando o conteúdo de `site/` para lá.
-2. Subir `index.html` + pasta `assets/` na raiz (ou em `docs/`).
-3. No GitHub: **Settings → Pages → Source: Deploy from a branch → main / (root ou /docs)**.
-4. Em ~1 minuto o site fica em `https://mcsd7.github.io/<repo>/`.
+- **Agente de IA** no terminal, com provedores gratuitos atrás (Gemini, Groq, NVIDIA NIM e Inferway) — cole sua chave grátis e escolha o modelo pronto.
+- **Debian 12 real** dentro do app (via proot), com Python, Git e zsh.
+- **Dois terminais**: Agente e Manual.
+- **Loja de ferramentas** gratuita: JDK, Gradle, apktool, Go, PHP, Ruby, GCC e mais — instale só o que quiser.
+- **IDE leve** (micro) e aba de **Arquivos** estilo Android.
 
-Alternativas igualmente simples: Netlify Drop, Vercel ou Cloudflare Pages — arrastar a
-pasta `site/` e pronto. Nenhuma configuração de build é necessária.
+Requisitos: Android 8+ (ARM64), ~1 GB livre para a instalação inicial.
 
-## Testar localmente
-
-```bash
-cd site && python3 -m http.server 8000
-# abrir http://localhost:8000
-```
-
-## Notas de conteúdo (honestidade)
-
-- Qwen4 35B Uncensored (Inferway) = cota gratuita diária; Qwen3.8 = pago, rotulado.
-- Cotas gratuitas são dos provedores e podem mudar — o site diz isso.
-- O gateway para modelos não-Claude não é suportado oficialmente pela Anthropic — está no FAQ.
-- Projeto independente, sem afiliação — está no rodapé.
-- Prints/vídeo são renderizações fiéis da interface (sem emulador na VM), rotulados no site — não captura de aparelho. Regenerar: `python3 brand/gerar_marca_e_prints.py` + ffmpeg + `python3 brand/gerar_site_unico.py` (na raiz do projeto).
+Projeto do canal **Offensive Technology** (@offensivetechnology7).
