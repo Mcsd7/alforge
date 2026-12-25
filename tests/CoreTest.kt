@@ -385,6 +385,25 @@ fun main(){
  check(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE !in java.nio.file.Files.getPosixFilePermissions(foraDoRoot.toPath()))
  check(GuestFs.isFile(lroot,"/etc/machine-id")&&!java.nio.file.Files.isSymbolicLink(File(lroot,"etc/machine-id").toPath()))
  lp.deleteRecursively()
+ // 2.8.1 pos-AI-Studio: repairStructure via ConfinedFs — etc/ e usr/local/bin
+ // como symlink plantado p/ fora nao recebem escrita/delete do host.
+ val rp2=java.nio.file.Files.createTempDirectory("offtec-repair-confined").toFile()
+ val rroot2=File(rp2,"rootfs");val rout=File(rp2,"fora");rout.mkdirs()
+ File(rout,"intacto.txt").writeText("intacto")
+ File(rroot2,"usr/lib").mkdirs();File(rroot2,"usr/lib/os-release").writeText("x")
+ File(rroot2,"usr/bin").mkdirs();File(rroot2,"usr/bin/dash").writeText("x")
+ File(rroot2,"usr/local/lib/node_modules/@anthropic-ai/claude-code/bin").mkdirs()
+ File(rroot2,"usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")
+   .writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000))
+ java.nio.file.Files.createSymbolicLink(File(rroot2,"etc").toPath(),rout.toPath())
+ File(rroot2,"usr/local").mkdirs()
+ java.nio.file.Files.createSymbolicLink(File(rroot2,"usr/local/bin").toPath(),rout.toPath())
+ GuestFs.repairStructure(rroot2)
+ check(File(rout,"intacto.txt").readText()=="intacto")
+ check(!File(rout,"machine-id").exists()&&!File(rout,"os-release").exists())
+ check(!File(rout,"claude").exists()&&!File(rout,"node").exists())
+ check(rout.listFiles()!!.map{it.name}==listOf("intacto.txt"))
+ rp2.deleteRecursively()
  println("Core JVM tests passed (resume/200/416 policy, marker recovery and read-only double extraction)")
  apkBuildTests()
 
@@ -402,4 +421,61 @@ fun apkBuildTests(){
  check(ApkBuild.parseApkPath("sem caminho")==null)
  check(ApkBuild.parseApkPath("APK_PATH=/etc/passwd.apk")==null)
  check(ApkBuild.isApk("app.APK"));check(!ApkBuild.isApk("app.zip"))
+
+ // ConfinedFs (C3): symlink plantado p/ fora nunca recebe escrita/delete/chmod
+ val cfRoot=File.createTempFile("confined","dir");cfRoot.delete();cfRoot.mkdirs()
+ val cfOut=File.createTempFile("confined-out","dir");cfOut.delete();cfOut.mkdirs()
+ File(cfOut,"segredo.txt").writeText("intacto")
+ File(cfRoot,"root").mkdirs();File(cfRoot,"usr/bin").mkdirs()
+ java.nio.file.Files.createSymbolicLink(File(cfRoot,"root/.config").toPath(),cfOut.toPath())
+ check(!ConfinedFs.writeTextAtomic(cfRoot,"/root/.config/segredo.txt","trocado"))
+ check(File(cfOut,"segredo.txt").readText()=="intacto")
+ check(!ConfinedFs.delete(cfRoot,"/root/.config/segredo.txt"))
+ check(File(cfOut,"segredo.txt").exists())
+ check(!ConfinedFs.chmod(cfRoot,"/root/.config/segredo.txt",writable=false))
+ // symlink final: escrita atomica substitui o link, nao o alvo
+ java.nio.file.Files.createSymbolicLink(File(cfRoot,"root/link.txt").toPath(),File(cfOut,"segredo.txt").toPath())
+ check(ConfinedFs.writeTextAtomic(cfRoot,"/root/link.txt","novo"))
+ check(File(cfOut,"segredo.txt").readText()=="intacto")
+ check(!java.nio.file.Files.isSymbolicLink(File(cfRoot,"root/link.txt").toPath()))
+ check(ConfinedFs.readText(cfRoot,"/root/link.txt")=="novo")
+ // symlink interno legitimo (merged-usr) continua funcionando
+ java.nio.file.Files.createSymbolicLink(File(cfRoot,"bin").toPath(),java.nio.file.Paths.get("usr/bin"))
+ check(ConfinedFs.writeTextAtomic(cfRoot,"/bin/ferramenta","x",executable=true))
+ check(File(cfRoot,"usr/bin/ferramenta").readText()=="x")
+ check(ConfinedFs.delete(cfRoot,"/bin/ferramenta"))
+ check(!File(cfRoot,"usr/bin/ferramenta").exists())
+ // delete de arvore com link p/ fora apaga o link, preserva o alvo
+ File(cfRoot,"root/proj").mkdirs()
+ java.nio.file.Files.createSymbolicLink(File(cfRoot,"root/proj/escape").toPath(),cfOut.toPath())
+ check(ConfinedFs.delete(cfRoot,"/root/proj"))
+ check(File(cfOut,"segredo.txt").readText()=="intacto")
+ check(ConfinedFs.ensureDir(cfRoot,"/root/a/b")!=null)
+ check(ConfinedFs.ensureDir(cfRoot,"/root/.config/sub")==null)
+ check(ConfinedFs.writeTextAtomic(cfRoot,"/../fora.txt","x")==false)
+ check(ConfinedFs.replaceSymlink(cfRoot,"/usr/local/bin/tool","../lib/tool"))
+ // MaintenanceLock (A4)
+ check(MaintenanceLock.tryAcquire("setup"))
+ check(!MaintenanceLock.tryAcquire("loja"))
+ check(MaintenanceLock.holder()=="setup")
+ MaintenanceLock.release("loja");check(MaintenanceLock.holder()=="setup")
+ MaintenanceLock.release("setup");check(MaintenanceLock.isFree())
+ check(MaintenanceLock.withLock("compilar"){42}==42);check(MaintenanceLock.isFree())
+ // 2.8.3 pos-AI-Studio: decoder UTF-8 REPLACE, prompt bash, CTRL toggle
+ val dec=Utf8StreamDecoder()
+ val inv=dec.decode(byteArrayOf(0x61,0xFF.toByte(),0x62),3)
+ check(inv=="a\uFFFD b".replace(" ","")) // 1 byte invalido nao congela
+ check(dec.decode("ok\n".toByteArray(),3)=="ok\n") // saida continua depois
+ val dec2=Utf8StreamDecoder();val eacute="é".toByteArray()
+ check(dec2.decode(eacute,1)=="");check(dec2.decode(byteArrayOf(eacute[1]),1)=="é") // multibyte partido
+ val dec3=Utf8StreamDecoder();val flood=ByteArray(100000){0xFF.toByte()}
+ check(dec3.decode(flood,flood.size).length==100000) // sem OOM/loop
+ check(TerminalPrompt.manualReady("ALFORGE ~/workspace ❯ "))
+ check(TerminalPrompt.manualReady("root@localhost:~# "))
+ check(TerminalPrompt.manualReady("user@host:/root/workspace$ "))
+ check(TerminalPrompt.manualReady("\u001B[38;5;208mALFORGE\u001B[0m \u001B[36m~\u001B[0m ❯ "))
+ check(!TerminalPrompt.manualReady("baixando pacotes..."))
+ check(TerminalPrompt.agentReady("Welcome to Claude Code"));check(!TerminalPrompt.agentReady("pensando"))
+ val ctrl2=TerminalCtrl();check(ctrl2.toggle("agent"));check(ctrl2.isArmed("agent"));check(!ctrl2.toggle("agent"));check(!ctrl2.isArmed("agent"))
+ ctrl2.arm("manual");check(ctrl2.consume("manual","l")=="\u000C");check(!ctrl2.isArmed("manual"))
 }

@@ -12,17 +12,17 @@ celular: **Linux Debian 12 real** (proot embarcado), terminal do agente de IA,
 terminal manual, loja de ferramentas, gerenciador de arquivos e IDE leve.
 Foi feito e testado num celular fraco de verdade — Galaxy A07, 4 GB de RAM.
 
-> **Versão pública atual: 2.6.6** (aprovada e testada no Galaxy A07 do autor).
-> O código-fonte deste repositório pode estar à frente da versão pública
-> (ex.: o compilador de APK dentro do app, em teste) — o que está lançado é
-> sempre o que está nas [Releases](https://github.com/Mcsd7/alforge/releases).
+> **Versão pública atual: 2.9.0** — compilador de APK dentro do app,
+> correções de segurança e de usabilidade sobre a 2.6.6 (a última aprovada
+> em teste completo no Galaxy A07 do autor). O que está lançado é sempre o
+> que está nas [Releases](https://github.com/Mcsd7/alforge/releases).
 
 ## Como funciona
 
 Na primeira execução, o app baixa das fontes oficiais — com verificação de
 hash (SHA-256/SHA-512), progresso real e retomada se interromper — o rootfs
 Debian 12 ARM64, o Node.js oficial, Python, Git, zsh e o Claude Code oficial,
-tudo para o ambiente privado do próprio app. Nada disso vem dentro do APK
+tudo para os dados privados do próprio app. Nada disso vem dentro do APK
 (que tem só ~1,2 MB) e nada é redistribuído por este projeto.
 
 Por trás da interface do terminal roda um **gateway local** que traduz as
@@ -40,10 +40,28 @@ Não há modo de IA paga embutido: só APIs grátis.
 
 Configuração simples: colar a chave, escolher um modelo pronto da lista,
 salvar e usar. As chaves ficam num cofre AES-GCM com chave no Android
-Keystore, mascaradas na tela, nunca em logs. Cotas gratuitas são dos
-provedores e podem mudar; o app faz rotação entre modelos quando um limite
-é atingido. O uso de modelos não-Claude por gateway não é suportado
+Keystore, mascaradas na tela, nunca em logs, e são enviadas somente ao
+provedor escolhido, para gerar as respostas. Cotas gratuitas são dos
+provedores e podem mudar; quando um limite é atingido, o app faz rotação
+entre modelos do mesmo provedor (a rotação automática nunca usa modelo
+pago). O uso de modelos não-Claude por gateway não é suportado
 oficialmente pela Anthropic e pode quebrar em atualizações do Claude Code.
+
+## Segurança, sem letra miúda
+
+- A chave fica criptografada no Android (AES-GCM + Android Keystore) e só é
+  enviada ao provedor que você escolheu. O agente não recebe a chave: quem
+  conversa com o provedor é um gateway local do app, em porta efêmera com
+  handshake autenticado.
+- **O Linux do app não é uma sandbox isolada.** Ele roda via proot com as
+  permissões do próprio ALFORGE. Código executado pelo agente — ou de um
+  projeto que você abrir — pode alterar arquivos do ambiente e gastar sua
+  cota de API. Rode só projetos confiáveis e escolha em Configurações se o
+  agente executa sem pedir ou pergunta antes de cada ação (a primeira
+  utilização do modo sem pedir exige confirmação explícita).
+- Downloads de componentes são de fontes oficiais com hash fixado; APKs
+  compilados no app são inspecionados (nome, pacote, permissões e SHA-256)
+  antes de instalar, a partir de uma cópia privada conferida por hash.
 
 ## O que tem dentro
 
@@ -62,17 +80,20 @@ oficialmente pela Anthropic e pode quebrar em atualizações do Claude Code.
 - Setup retomável com reparo dirigido: upgrades nunca rebaixam componentes
   válidos e ferramentas cosméticas nunca travam a abertura.
 
-Em teste (ainda não lançado): **compilador de APK dentro do app** — botão
-"Compilar APK" e comando `alforge-build` (aapt → ecj → d8 → zipalign →
-apksigner, Java 8, sem Gradle/Android Studio).
+- **Compilador de APK dentro do app** (desde a 2.9.0) — item "Compilador
+  APK" na Loja (requer o JDK 21), botão "Compilar APK" em Arquivos e
+  comando `alforge-build` (aapt → ecj → d8 → zipalign → apksigner).
+  Limite honesto: projetos Java 8 simples, sem Kotlin/AndroidX/Gradle.
 
 ## Instalar
 
 1. Baixe o APK mais recente em
    [Releases](https://github.com/Mcsd7/alforge/releases) ou pelo site.
+   SHA-256 do APK público 2.9.0 (`Alforge-2.9.0.apk`, 1.268.747 bytes):
+   `82f2ceaf1d9bf78e3794bd0f5fc0803a3c04e97d3d2edd2ec5966e2f50fb267b`
 2. Instale permitindo "instalar apps desconhecidos" para o app usado no
    download. Requisitos: Android 8+ (API 26), processador ARM64.
-3. Garanta espaço livre (o ambiente instalado ocupa ~1 GB; mais conforme as
+3. Garanta ~2,5 GB livres (o ambiente instalado ocupa ~1 GB; mais conforme as
    ferramentas da Loja) e Wi-Fi na primeira execução: o Setup baixa e
    instala tudo sozinho, com progresso real.
 4. Em Configurações → Provedores, cole uma chave gratuita (Gemini, Groq,
@@ -117,7 +138,7 @@ Testes: `./tests/run-tests.sh` (JVM) e `tests/gateway/run.sh` (gateway).
 - Cotas gratuitas dos provedores são limitadas e podem mudar sem aviso.
 - URLs de componentes são fixadas por versão: se uma fonte oficial rotacionar
   a versão, uma instalação nova pode precisar de atualização do app.
-- O compilador de APK em teste cobre Java 8 (sem Kotlin/AndroidX/Gradle).
+- O compilador de APK cobre Java 8 simples (sem Kotlin/AndroidX/Gradle).
 
 ## Licença
 

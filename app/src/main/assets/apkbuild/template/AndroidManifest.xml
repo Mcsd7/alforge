@@ -4,7 +4,10 @@
     android:versionCode="1"
     android:versionName="1.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="30" />
-    <application android:label="Meu App" android:theme="@android:style/Theme.Material.NoActionBar">
+    <!-- allowBackup=false: dados do app nao entram em backup automatico.
+         O APK sai assinado com chave de DEBUG local (senha padrao conhecida):
+         otimo p/ testar, NAO publique assim em loja. Veja o LEIA-ME.txt. -->
+    <application android:label="Meu App" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

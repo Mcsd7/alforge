@@ -1,7 +1,34 @@
+# Artefatos e ambientes locais — nunca publicar
 poc-work/
-*.apk
-*.keystore
-keystore.properties
 build/
 .gradle/
 e2e-103/
+tools-cache/
+*.apk
+*.aab
+
+# Assinatura e segredos
+*.keystore
+*.jks
+keystore.properties
+*.properties
+.env
+.env.*
+!*.example.env
+
+# Documentacao interna (contem dados pessoais/operacionais)
+PROJECT_STATE.md
+AUDITORIA-*.md
+TEST_REPORT.md
+AI_STUDIO_REVIEW.md
+documentacao-*.md
+*-interno.md
+
+# Sistema/editor
+.DS_Store
+.idea/
+*.iml
+__pycache__/
+
+# Nomes internos
+nomes-*.md

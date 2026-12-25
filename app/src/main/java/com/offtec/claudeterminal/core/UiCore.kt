@@ -231,10 +231,56 @@ class SessionEpoch {
     @Synchronized fun isCurrent(kind:String,epoch:Int):Boolean=epochs[kind]==epoch
 }
 
+/**
+ * Decoder UTF-8 incremental da saida do PTY. REPLACE nos dois erros: 1 byte
+ * invalido (binario, locale quebrado) vira U+FFFD e a saida continua — com
+ * REPORT (padrao) o decode lancava, pending crescia sem fim e a tela
+ * congelava/OOM (revisao AI Studio 2.8.2). Multibyte partido entre chunks
+ * fica em pending ate completar.
+ */
+class Utf8StreamDecoder {
+    private val decoder=Charsets.UTF_8.newDecoder()
+        .onMalformedInput(java.nio.charset.CodingErrorAction.REPLACE)
+        .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPLACE)
+    private var pending=java.nio.ByteBuffer.allocate(0)
+    fun decode(bytes:ByteArray,length:Int):String{
+        val buf=java.nio.ByteBuffer.allocate(pending.remaining()+length)
+        buf.put(pending);buf.put(bytes,0,length);buf.flip()
+        val out=StringBuilder()
+        val cb=java.nio.CharBuffer.allocate(4096)
+        while(true){
+            val r=decoder.decode(buf,cb,false)
+            cb.flip();out.append(cb);cb.clear()
+            if(r.isUnderflow)break
+            check(r.isOverflow){"decoder UTF-8: $r"}
+        }
+        pending=buf
+        return out.toString()
+    }
+}
+
+/** Prompt pronto p/ flush de comando pendente (zsh ALFORGE e fallback bash). */
+object TerminalPrompt {
+    private val ansi=Regex("\u001B\\[[0-9;]*[A-Za-z]")
+    fun manualReady(tail:String):Boolean{
+        val clean=ansi.replace(tail.takeLast(600),"")
+        if(clean.contains("❯"))return true
+        val last=clean.lines().lastOrNull{it.isNotBlank()}?.trimEnd().orEmpty()
+        // bash sem rc OFFTEC: "root@host:~#" / "user@host:~$"; boas-vindas ALFORGE.
+        return last.endsWith("#")||last.endsWith("$")||last.contains("terminal manual")
+    }
+    fun agentReady(tail:String):Boolean=
+        tail.contains("❯")||tail.contains("Claude Code")||tail.contains("bypass permissions")
+}
+
 /** CTRL armado por aba (Agente/Manual nao compartilham o estado). */
 class TerminalCtrl {
     private val armed=mutableSetOf<String>()
     @Synchronized fun arm(kind:String){armed.add(kind)}
+    @Synchronized fun disarm(kind:String){armed.remove(kind)}
+    /** Toque no CTRL alterna armado/desarmado; retorna o novo estado. */
+    @Synchronized fun toggle(kind:String):Boolean=
+        if(kind in armed){armed.remove(kind);false}else{armed.add(kind);true}
     @Synchronized fun isArmed(kind:String):Boolean=kind in armed
     /** Consome o CTRL armado da aba, convertendo 1 caractere p/ controle. */
     @Synchronized fun consume(kind:String,text:String):String{

@@ -1,12 +1,10 @@
 package com.offtec.claudeterminal
 
 import android.content.Context
+import com.offtec.claudeterminal.core.ConfinedFs
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.nio.file.FileVisitResult
-import java.nio.file.SimpleFileVisitor
-import java.nio.file.attribute.BasicFileAttributes
 
 /** One environment and executable unpack path shared by setup, terminal and settings. */
 object ProotRuntime {
@@ -14,20 +12,55 @@ object ProotRuntime {
     // standard /dev, /proc and /sys binds. PROOT_TMP_DIR is app-private in env().
     private val names=arrayOf("proot","loader","libtalloc.so.2","libandroid-shmem.so")
     fun installGateway(context:Context,root:File) {
-        val dir=File(root,"usr/local/lib/offtec-gateway"); check(dir.mkdirs()||dir.isDirectory)
-        val tmp=File(dir,".gateway.js.tmp"); context.assets.open("gateway/gateway.js").use{i->tmp.outputStream().use{o->i.copyTo(o);o.fd.sync()}}
-        val dst=File(dir,"gateway.js"); check(tmp.renameTo(dst)|| (tmp.delete()&&dst.isFile)); check(dst.length()>0)
-        File(dir,"VERSION").writeText("2.2.0\n")
+        // Escrita confinada (C3): symlink plantado em usr/local/lib nao pode
+        // redirecionar o gateway.js p/ fora do rootfs.
+        val bytes=context.assets.open("gateway/gateway.js").use{it.readBytes()}
+        check(bytes.isNotEmpty()&&ConfinedFs.writeAtomic(root,"/usr/local/lib/offtec-gateway/gateway.js",bytes)){"Nao foi possivel instalar o gateway"}
+        check(ConfinedFs.writeTextAtomic(root,"/usr/local/lib/offtec-gateway/VERSION","2.9.0\n"))
     }
+    private fun sha256(bytes:ByteArray):String=
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
+    private fun sha256(file:File):String?{
+        if(!file.isFile||Files.isSymbolicLink(file.toPath()))return null
+        val md=java.security.MessageDigest.getInstance("SHA-256")
+        return runCatching{file.inputStream().use{val b=ByteArray(65536);while(true){val r=it.read(b);if(r<0)break;md.update(b,0,r)}};md.digest().joinToString(""){"%02x".format(it)}}.getOrNull()
+    }
+    /**
+     * C4: hasheia os binarios REAIS em files/bin contra os assets a cada
+     * abertura. Carimbo sozinho nao prova nada: binario trocado (escape do
+     * guest) diverge do hash e e reextraido atomicamente antes de executar.
+     * bin/ fica owner-only.
+     */
     @Synchronized fun unpack(context:Context):File {
-        val dir=File(context.filesDir,"bin"); if(!dir.exists())dir.mkdirs()
-        val stamp=File(dir,".assets-v2")
-        val actual=names.map{File(dir,it)}
-        fun assetHash(n:String):String { val md=java.security.MessageDigest.getInstance("SHA-256");context.assets.open("proot/$n").use{val b=ByteArray(65536);while(true){val r=it.read(b);if(r<0)break;md.update(b,0,r)}};return md.digest().joinToString(""){"%02x".format(it)} }
-        val expected="2 "+names.joinToString(" "){assetHash(it)}
-        val valid=stamp.isFile&&stamp.readText()==expected&&actual.all{it.isFile&&it.length()>0&&it.canExecute()}
-        if(!valid){ for(n in names){val tmp=File(dir,".$n.tmp");context.assets.open("proot/$n").use{i->tmp.outputStream().use{o->i.copyTo(o);o.fd.sync()}};check(tmp.length()>0);if(!tmp.setExecutable(true,true))error("Nao foi possivel habilitar $n");val dst=File(dir,n);Files.move(tmp.toPath(),dst.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING) }
-            val tmp=File(dir,".assets-v2.tmp");tmp.writeText(expected);if(stamp.exists())stamp.delete();check(tmp.renameTo(stamp))
+        val dir=File(context.filesDir,"bin")
+        if(Files.isSymbolicLink(dir.toPath())||(dir.exists()&&!dir.isDirectory))ConfinedFs.deleteEntry(dir)
+        if(!dir.exists())check(dir.mkdirs()){"Nao foi possivel criar bin/"}
+        runCatching{dir.setReadable(true,true);dir.setWritable(true,true);dir.setExecutable(true,true)}
+        val assets=names.associateWith{context.assets.open("proot/$it").use{input->input.readBytes()}}
+        val expected=assets.mapValues{sha256(it.value)}
+        val stamp=File(dir,".assets-v3")
+        val stampText="3 "+names.joinToString(" "){expected[it]!!}
+        for(n in names){
+            val dst=File(dir,n)
+            val ok=sha256(dst)==expected[n]&&dst.canExecute()
+            if(!ok){
+                val tmp=File(dir,".$n.tmp-"+java.util.UUID.randomUUID().toString().take(12))
+                tmp.outputStream().use{o->o.write(assets[n]!!);o.fd.sync()}
+                check(tmp.length()>0&&sha256(tmp)==expected[n]){"Asset $n corrompido"}
+                check(tmp.setExecutable(true,true)){"Nao foi possivel habilitar $n"}
+                runCatching{tmp.setReadable(true,true);tmp.setWritable(true,true)}
+                // Diretorio/symlink plantado no lugar do binario: remover
+                // (sem seguir link) antes da troca atomica, senao o move
+                // falha e o binario nunca se auto-cura.
+                if(Files.exists(dst.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)&&!dst.isFile)ConfinedFs.deleteEntry(dst)
+                Files.move(tmp.toPath(),dst.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+                check(sha256(dst)==expected[n]){"Binario $n divergiu apos reextrair"}
+            }
+        }
+        if(runCatching{stamp.readText()}.getOrNull()!=stampText){
+            if(Files.exists(stamp.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)&&!stamp.isFile)ConfinedFs.deleteEntry(stamp)
+            val tmp=File(dir,".assets-v3.tmp");if(tmp.isDirectory)ConfinedFs.deleteEntry(tmp);tmp.writeText(stampText)
+            Files.move(tmp.toPath(),stamp.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
         }
         return dir
     }
@@ -35,42 +68,37 @@ object ProotRuntime {
     /** Repair mutable Claude/Node paths on every launch, including upgrades over old installs. */
     fun prepareWritable(context:Context,root:File,work:String) {
         val privateTmp=File(context.filesDir,"proot-tmp")
+        if(Files.isSymbolicLink(privateTmp.toPath()))Files.delete(privateTmp.toPath())
         check(privateTmp.mkdirs() || privateTmp.isDirectory)
-        android.system.Os.chmod(root.absolutePath,0x1ed) // 0755: / nao compartilhado entre sessoes.
-        val rootTmp=File(root,"tmp")
-        check(rootTmp.mkdirs() || rootTmp.isDirectory)
-        android.system.Os.chmod(rootTmp.absolutePath,0x3ff) // 01777: world-writable with sticky bit.
+        // C3: chmod/criacao do host so via ConfinedFs (symlink plantado em
+        // /tmp ou /root nao redireciona chmod p/ fora do rootfs).
+        runCatching{android.system.Os.chmod(root.absolutePath,0x1ed)} // 0755
+        ConfinedFs.ensureDir(root,"/tmp")
+        runCatching{ConfinedFs.chmod(root,"/tmp",readable=true,writable=true,executable=true)}
+        val tmpResolved=com.offtec.claudeterminal.core.GuestFs.resolve(root,"/tmp")
+        if(tmpResolved!=null&&tmpResolved.isDirectory&&!Files.isSymbolicLink(tmpResolved.toPath()))
+            runCatching{android.system.Os.chmod(tmpResolved.absolutePath,0x3ff)} // 01777 sticky
         check(privateTmp.setReadable(true,true) && privateTmp.setWritable(true,true) && privateTmp.setExecutable(true,true))
-        val paths=linkedSetOf("root","root/.claude","root/.config","root/.cache","root/.npm","root/workspace")
+        val paths=linkedSetOf("/root","/root/.claude","/root/.config","/root/.cache","/root/.npm","/root/workspace")
         for(path in paths){
-            if(path.isBlank())continue
-            val dir=File(root,path)
-            if(!dir.exists())check(dir.mkdirs() || dir.isDirectory){"Nao foi possivel criar /$path"}
-            // walkFileTree does not follow symlinks. Repair owner permissions only
-            // inside the selected trees, preserving all contents and link targets.
-            // Symlink (dotfiles) ou erro pontual nao pode derrubar a sessao:
-            // repara so o diretorio e filhos diretos, tolerando falhas.
-            if(Files.isSymbolicLink(dir.toPath()))continue
+            val dir=ConfinedFs.ensureDir(root,path)?:continue
             runCatching{dir.setReadable(true,true);dir.setWritable(true,true);dir.setExecutable(true,true)}
             runCatching{dir.listFiles()?.forEach{f->if(!Files.isSymbolicLink(f.toPath()))runCatching{f.setReadable(true,true);f.setWritable(true,true);if(f.isDirectory)f.setExecutable(true,true)}}}
         }
         check(work.startsWith("/") && work.none { it.isISOControl() } && !work.split("/").contains("..")) { "Caminho de trabalho inseguro" }
-        val workPath=work.trimStart('/')
-        if(workPath.isNotBlank() && !workPath.startsWith("tmp/") && workPath!="tmp") {
-            val dir=File(root,workPath)
-            val rootCanonical=root.canonicalFile.toPath()
-            // Confinamento antes de criar: pai canonico precisa estar no rootfs
-            // (symlink pai p/ fora nao pode redirecionar a criacao).
-            var ancestor=dir; while(!ancestor.exists() && ancestor.parentFile!=null) ancestor=ancestor.parentFile!!
-            check(ancestor.canonicalFile.toPath().startsWith(rootCanonical)) { "Caminho de trabalho inseguro" }
-            if(!dir.exists())check(dir.mkdirs() || dir.isDirectory){"Nao foi possivel criar /$workPath"}
-            val workCanonical=dir.canonicalFile.toPath()
-            check(workCanonical.startsWith(rootCanonical) && Files.isDirectory(workCanonical)) { "Caminho de trabalho inseguro" }
+        if(work!="/"&&work!="/tmp"&&!work.startsWith("/tmp/")){
+            val dir=ConfinedFs.ensureDir(root,work)
+            check(dir!=null&&dir.isDirectory) { "Caminho de trabalho inseguro" }
             check(dir.setReadable(true,true)&&dir.setWritable(true,true)&&dir.setExecutable(true,true))
         }
     }
-    fun argv(context:Context,bin:File,root:File,work:String,command:String):Array<String> {
-        prepareWritable(context,root,work)
+    fun argv(context:Context,bin:File,root:File,work:String,command:String,prepare:Boolean=true):Array<String> {
+        if(prepare)prepareWritable(context,root,work)
         return arrayOf(File(bin,"proot").absolutePath,"--kill-on-exit","--link2symlink","-R",root.absolutePath,"-b",File(context.filesDir,"proot-tmp").absolutePath+":/tmp","-w",work,"/bin/bash","-lc",command)
+    }
+    /** argv direto (sem shell) p/ processo gerenciado pelo host (gateway). */
+    fun argvDirect(context:Context,bin:File,root:File,work:String,prepare:Boolean,vararg command:String):Array<String> {
+        if(prepare)prepareWritable(context,root,work)
+        return arrayOf(File(bin,"proot").absolutePath,"--kill-on-exit","--link2symlink","-R",root.absolutePath,"-b",File(context.filesDir,"proot-tmp").absolutePath+":/tmp","-w",work,*command)
     }
 }

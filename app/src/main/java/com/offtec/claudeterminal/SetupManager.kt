@@ -13,8 +13,10 @@ class SetupManager(private val context:Context, private val emit:(String)->Unit,
     private val dir=File(context.filesDir,"setup")
     private val root=File(context.filesDir,"rootfs")
     fun cancel(){cancelled.set(true)}
-    fun restart():Boolean { if(running.get())return false; cancel(); fun writable(f:File){ if(java.nio.file.Files.isSymbolicLink(f.toPath()))return; if(!f.exists())return; if(f.isDirectory)f.listFiles()?.forEach(::writable); f.setWritable(true,true);f.setExecutable(true,true) }; writable(root);writable(dir);val a=!root.exists()||FilesCore.deleteEntry(root);val b=!dir.exists()||FilesCore.deleteEntry(dir);if(a&&b)File(context.filesDir,"setup.done").delete();File(context.filesDir,"proot-tmp").let{if(it.exists())FilesCore.deleteEntry(it)};File(context.filesDir,"versions.txt").delete();return a&&b&&!root.exists()&&!dir.exists() }
-    fun run(){if(!running.compareAndSet(false,true))error("Setup ja esta em execucao");try{cancelled.set(false);dir.mkdirs();ProotRuntime.unpack(context)
+    fun restart():Boolean { if(running.get())return false; if(!MaintenanceLock.tryAcquire("restart"))return false; try{return restartLocked()}finally{MaintenanceLock.release("restart")} }
+    private fun restartLocked():Boolean { cancel(); fun writable(f:File){ if(java.nio.file.Files.isSymbolicLink(f.toPath()))return; if(!f.exists())return; if(f.isDirectory)f.listFiles()?.forEach(::writable); f.setWritable(true,true);f.setExecutable(true,true) }; writable(root);writable(dir);val a=!root.exists()||FilesCore.deleteEntry(root);val b=!dir.exists()||FilesCore.deleteEntry(dir);if(a&&b)File(context.filesDir,"setup.done").delete();File(context.filesDir,"proot-tmp").let{if(it.exists())FilesCore.deleteEntry(it)};File(context.filesDir,"versions.txt").delete();return a&&b&&!root.exists()&&!dir.exists() }
+    fun run(){if(!MaintenanceLock.tryAcquire("setup"))error("Outra manutencao em execucao (${MaintenanceLock.holder()}); aguarde terminar.");try{runLocked()}finally{MaintenanceLock.release("setup")} }
+    private fun runLocked(){if(!running.compareAndSet(false,true))error("Setup ja esta em execucao");try{cancelled.set(false);dir.mkdirs();ProotRuntime.unpack(context)
         // Auto-cura: componente valido sem marcador ganha o marcador de volta;
         // nunca rebaixar o que ja funciona (forceClaude = atualizacao explicita).
         if(forceClaude)File(dir,"claude.ok").delete()
@@ -32,8 +34,8 @@ class SetupManager(private val context:Context, private val emit:(String)->Unit,
         // antes de qualquer comando capturado ler o shell de login.
         if(File(root,"etc/os-release").isFile)cosmetic{writeShellRc()}
         cleanupBeforeClaude(repair)
-        if(SetupDecision.needsRootfs(File(dir,"rootfs.ok").isFile,GuestFs.isFile(root,"/etc/os-release"))){requireSpace(650_000_000L,"baixar e extrair Debian",File(dir,"rootfs.tar.xz"),File(dir,"rootfs.tar.xz.part"),root);val f=fetch("rootfs.tar.xz",ROOT_URL,ROOT_SHA);root.mkdirs();progress("Extraindo Debian",0,0);XZInputStream(f.inputStream()).use{TarReader.extract(it,root,0){progress("Extraindo Debian",it,0)}};File(dir,"rootfs.ok").writeText(ROOT_SHA)}
-        if(!GuestFs.nodeValid(root)||!File(dir,"node.ok").exists()||File(dir,"node.ok").readText().trim().let{Regex("^[0-9a-f]{64}$").matches(it)&&it!=NODE_SHA}){requireSpace(250_000_000L,"baixar e extrair Node.js",File(dir,"node.tar.xz"),File(dir,"node.tar.xz.part"),File(root,"usr/local/lib/node_modules"),File(root,"usr/local/bin/node"));val f=fetch("node.tar.xz",NODE_URL,NODE_SHA);val usr=File(root,"usr/local");usr.mkdirs();progress("Extraindo Node.js",0,0);XZInputStream(f.inputStream()).use{TarReader.extract(it,usr,1){progress("Extraindo Node.js",it,0)}};File(dir,"node.ok").writeText(NODE_SHA)}
+        if(SetupDecision.needsRootfs(File(dir,"rootfs.ok").isFile,GuestFs.isFile(root,"/etc/os-release"))){requireSpace(650_000_000L,"baixar e extrair Debian",File(dir,"rootfs.tar.xz"),File(dir,"rootfs.tar.xz.part"),root);val f=fetch("rootfs.tar.xz",ROOT_URL,ROOT_SHA);if(java.nio.file.Files.isSymbolicLink(root.toPath()))java.nio.file.Files.delete(root.toPath());root.mkdirs();progress("Extraindo Debian",0,0);XZInputStream(f.inputStream()).use{TarReader.extract(it,root,0){progress("Extraindo Debian",it,0)}};File(dir,"rootfs.ok").writeText(ROOT_SHA)}
+        if(!GuestFs.nodeValid(root)||!File(dir,"node.ok").exists()||File(dir,"node.ok").readText().trim().let{Regex("^[0-9a-f]{64}$").matches(it)&&it!=NODE_SHA}){requireSpace(250_000_000L,"baixar e extrair Node.js",File(dir,"node.tar.xz"),File(dir,"node.tar.xz.part"),File(root,"usr/local/lib/node_modules"),File(root,"usr/local/bin/node"));val f=fetch("node.tar.xz",NODE_URL,NODE_SHA);val usr=ConfinedFs.ensureDir(root,"/usr/local")?:error("Destino do Node inseguro");progress("Extraindo Node.js",0,0);XZInputStream(f.inputStream()).use{TarReader.extract(it,usr,1){progress("Extraindo Node.js",it,0)}};File(dir,"node.ok").writeText(NODE_SHA)}
         if(!GuestFs.atomicValid(root)){requireSpace(40_000_000L,"instalar libatomic");val f=fetch("atomic.deb",ATOMIC_URL,ATOMIC_SHA);extractDeb(f,root,"libatomic");postFiles();File(dir,"atomic.ok").writeText(ATOMIC_SHA)}
         cleanupBeforeClaude(repair)
         if(forceClaude||!GuestFs.claudeValid(root)){emit("Claude Code ausente/quebrado (${GuestFs.diagnose(root).filter{it.contains("claude")||it.contains("cli-wrapper")}.joinToString("; ").ifBlank{"atualizacao forcada"}}); baixando e reinstalando so ele (170 MB)\n");requireSpace(600_000_000L,"baixar e instalar Claude Code",File(dir,"claude-code.tgz"),File(dir,"claude-code-linux-arm64.tgz"),File(root,"usr/local/lib/node_modules/@anthropic-ai"));installClaude()}
@@ -52,13 +54,13 @@ class SetupManager(private val context:Context, private val emit:(String)->Unit,
         save(SetupStage.DONE);atomicWrite(File(context.filesDir,"setup.done"),"ALFORGE setup complete\n")
     }finally{running.set(false)} }
     private fun structurallyValid():Boolean=GuestFs.structureValid(root)
-    private fun cleanupBeforeClaude(repair:Boolean){File(root,"root/.npm").let{if(it.exists())FilesCore.deleteEntry(it)};val anth=File(root,"usr/local/lib/node_modules/@anthropic-ai");if(!File(dir,"claude.ok").exists()&&!GuestFs.claudeValid(root)&&anth.exists())FilesCore.deleteEntry(anth);val cli=File(root,"usr/local/bin/claude");if(java.nio.file.Files.isSymbolicLink(cli.toPath())&&!GuestFs.exists(root,"/usr/local/bin/claude"))cli.delete();if(!repair&&listOf("rootfs.ok" to "rootfs.tar.xz","node.ok" to "node.tar.xz","atomic.ok" to "atomic.deb").all{File(dir,it.first).isFile})listOf("rootfs.tar.xz","rootfs.tar.xz.part","node.tar.xz","node.tar.xz.part","atomic.deb","atomic.deb.part").forEach{File(dir,it).delete()}}
+    private fun cleanupBeforeClaude(repair:Boolean){ConfinedFs.delete(root,"/root/.npm");if(!File(dir,"claude.ok").exists()&&!GuestFs.claudeValid(root))ConfinedFs.delete(root,"/usr/local/lib/node_modules/@anthropic-ai");if(!GuestFs.exists(root,"/usr/local/bin/claude"))ConfinedFs.delete(root,"/usr/local/bin/claude");if(!repair&&listOf("rootfs.ok" to "rootfs.tar.xz","node.ok" to "node.tar.xz","atomic.ok" to "atomic.deb").all{File(dir,it.first).isFile})listOf("rootfs.tar.xz","rootfs.tar.xz.part","node.tar.xz","node.tar.xz.part","atomic.deb","atomic.deb.part").forEach{File(dir,it).delete()}}
     private fun existingBytes(vararg files:File):Long=files.sumOf{f->when{!f.exists()->0L;f.isFile->f.length();else->runCatching{f.walkTopDown().onEnter{!java.nio.file.Files.isSymbolicLink(it.toPath())}.filter{it.isFile}.sumOf{it.length()}}.getOrDefault(0L)}}
     private fun cosmetic(onFailure:(Exception)->Unit={},block:()->Unit){try{block()}catch(e:Exception){if(e is InterruptedIOException||cancelled.get())throw e;onFailure(e)}}
     private fun requireSpace(bytes:Long,stage:String,vararg existing:File){val need=SetupDecision.spaceNeed(bytes,existingBytes(*existing));val free=StatFs(context.filesDir.path).availableBytes;if(!SetupDecision.hasSpace(free,need))error("Espaco insuficiente para $stage: livre ${fmt(free)}, necessario ${fmt(need)}. Libere pelo menos ${fmt(need-free)}.")}
     private fun fmt(n:Long)=if(n>=1_000_000_000L)"%.2f GB".format(n/1e9) else "%.0f MB".format(n/1e6)
-    private fun installClaude(){val main=fetch("claude-code.tgz",CLAUDE_URL,CLAUDE_SHA,"SHA-512");val native=fetch("claude-code-linux-arm64.tgz",NATIVE_URL,NATIVE_SHA,"SHA-512");val base=File(root,"usr/local/lib/node_modules/@anthropic-ai");var success=false;var last=""
-        repeat(2){attempt->try{if(base.exists())FilesCore.deleteEntry(base);base.mkdirs();for((file,name,total) in listOf(Triple(main,"claude-code",212_717L),Triple(native,"claude-code-linux-arm64",350_677_146L))){progress("Extraindo Claude Code",0,total);GZIPInputStream(BufferedInputStream(file.inputStream())).use{TarReader.extract(it,File(base,name),1){progress("Extraindo Claude Code",it,total)}}};progress("Verificando Claude Code",0,0);runProot("node /usr/local/lib/node_modules/@anthropic-ai/claude-code/install.cjs");GuestFs.repairStructure(root);ensureClaudeLink();val raw=runCapture("claude --version",tolerant=true);val version=CommandOutput.claudeVersion(raw,"2.1.357")?:error("Versao inesperada: ${CommandOutput.clean(raw).take(200)}");GuestFs.repairStructure(root);if(!GuestFs.claudeValid(root))error("Claude instalou mas a checagem no aparelho reprovou: ${GuestFs.diagnose(root).joinToString("; ")}");versionFile(version);File(dir,"claude.ok").writeText("ok");main.delete();native.delete();success=true;return}catch(e:Exception){last=e.message?:e.javaClass.simpleName;if(attempt==0){emit("Falha na verificacao Claude Code; limpando e tentando novamente\n");if(base.exists())FilesCore.deleteEntry(base);File(root,"usr/local/bin/claude").let{if(!java.nio.file.Files.isSymbolicLink(it.toPath()))it.setWritable(true,true);java.nio.file.Files.deleteIfExists(it.toPath())}}}}
+    private fun installClaude(){val main=fetch("claude-code.tgz",CLAUDE_URL,CLAUDE_SHA,"SHA-512");val native=fetch("claude-code-linux-arm64.tgz",NATIVE_URL,NATIVE_SHA,"SHA-512");var success=false;var last=""
+        repeat(2){attempt->try{ConfinedFs.delete(root,"/usr/local/lib/node_modules/@anthropic-ai");val baseDir=ConfinedFs.ensureDir(root,"/usr/local/lib/node_modules/@anthropic-ai")?:error("Destino do Claude Code inseguro");for((file,name,total) in listOf(Triple(main,"claude-code",212_717L),Triple(native,"claude-code-linux-arm64",350_677_146L))){progress("Extraindo Claude Code",0,total);GZIPInputStream(BufferedInputStream(file.inputStream())).use{TarReader.extract(it,File(baseDir,name),1){progress("Extraindo Claude Code",it,total)}}};progress("Verificando Claude Code",0,0);runProot("node /usr/local/lib/node_modules/@anthropic-ai/claude-code/install.cjs");GuestFs.repairStructure(root);ensureClaudeLink();val raw=runCapture("claude --version",tolerant=true);val version=CommandOutput.claudeVersion(raw,"2.1.357")?:error("Versao inesperada: ${CommandOutput.clean(raw).take(200)}");GuestFs.repairStructure(root);if(!GuestFs.claudeValid(root))error("Claude instalou mas a checagem no aparelho reprovou: ${GuestFs.diagnose(root).joinToString("; ")}");versionFile(version);File(dir,"claude.ok").writeText("ok");main.delete();native.delete();success=true;return}catch(e:Exception){last=e.message?:e.javaClass.simpleName;if(attempt==0){emit("Falha na verificacao Claude Code; limpando e tentando novamente\n");ConfinedFs.delete(root,"/usr/local/lib/node_modules/@anthropic-ai");ConfinedFs.delete(root,"/usr/local/bin/claude")}}}
         if(!success)error("Claude Code 2.1.357 falhou apos duas tentativas: $last")
     }
     private fun installTools(force:Set<String> = emptySet()){
@@ -70,10 +72,9 @@ class SetupManager(private val context:Context, private val emit:(String)->Unit,
         if(needPy){progress("Instalando Python",0,0);emit("Baixando Python 3.12 (29 MB)...\n")
 
         val py=fetch("python.tar.gz",PYTHON_URL,PYTHON_SHA)
-        val dest=File(root,"usr/local/python");if(dest.exists())FilesCore.deleteEntry(dest);dest.mkdirs()
+        ConfinedFs.delete(root,"/usr/local/python");val dest=ConfinedFs.ensureDir(root,"/usr/local/python")?:error("Destino do Python inseguro")
         progress("Extraindo Python",0,0);GZIPInputStream(BufferedInputStream(py.inputStream())).use{TarReader.extract(it,dest,1){progress("Extraindo Python",it,0)}}
-        val bin=File(root,"usr/local/bin");bin.mkdirs()
-        for(n in listOf("python3","python")){val link=File(bin,n);if(java.nio.file.Files.exists(link.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){link.setWritable(true,true);java.nio.file.Files.delete(link.toPath())};java.nio.file.Files.createSymbolicLink(link.toPath(),java.nio.file.Paths.get("../python/bin/python3"))}
+        for(n in listOf("python3","python"))linkBin(n,"../python/bin/python3")
         py.delete()}
         if(needGit){emit("Baixando Git e dependencias (15 MB)...\n")
 
@@ -108,11 +109,10 @@ class SetupManager(private val context:Context, private val emit:(String)->Unit,
 
     }
 
-    private fun mergeRc(file:File,block:String){val old=if(file.exists())file.readText() else "";file.writeText(RcMerge.merge(old,block))}
+    private fun mergeRc(guest:String,block:String){val old=ConfinedFs.readText(root,guest)?:"";check(ConfinedFs.writeTextAtomic(root,guest,RcMerge.merge(old,block))){"Nao foi possivel escrever $guest"}}
     private fun writeShellRc(){
-        val home=File(root,"root");home.mkdirs()
-        val zshrc=File(home,".zshrc")
-        mergeRc(zshrc,"""
+        ConfinedFs.ensureDir(root,"/root")
+        mergeRc("/root/.zshrc","""
 # ALFORGE terminal manual
 export JAVA_HOME=/usr/local/jdk
 export PATH=/usr/local/jdk/bin:/usr/local/go/bin:/usr/local/gradle/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -141,8 +141,7 @@ Ferramentas extras (JDK, Gradle, Go...) na aba LOJA do app.
 EOF
 }
 """.trimIndent()+"\n")
-        val bashrc=File(home,".bashrc")
-        mergeRc(bashrc,"""
+        mergeRc("/root/.bashrc","""
 # ALFORGE terminal manual (fallback bash)
 export JAVA_HOME=/usr/local/jdk
 export PATH=/usr/local/jdk/bin:/usr/local/go/bin:/usr/local/gradle/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -156,9 +155,7 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
     }
     /** Configs OFFTEC do neofetch/micro; so cria se nao existir (preserva a do usuario). */
     private fun writeToolConfigs(){
-        val home=File(root,"root")
-        val neo=File(home,".config/neofetch/config.conf")
-        if(!neo.exists()){neo.parentFile?.mkdirs();neo.writeText("""
+        if(!GuestFs.exists(root,"/root/.config/neofetch/config.conf")){check(ConfinedFs.writeTextAtomic(root,"/root/.config/neofetch/config.conf","""
             # ALFORGE neofetch
             print_info() {
                 info title
@@ -183,10 +180,8 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
             cpu_brand="on"
             memory_percent="on"
             package_managers="on"
-        """.trimIndent()+"\n")}
-        val microDir=File(home,".config/micro")
-        val scheme=File(microDir,"colorschemes/offtec.micro")
-        if(!scheme.exists()){scheme.parentFile?.mkdirs();scheme.writeText("""
+        """.trimIndent()+"\n"))}
+        if(!GuestFs.exists(root,"/root/.config/micro/colorschemes/offtec.micro")){check(ConfinedFs.writeTextAtomic(root,"/root/.config/micro/colorschemes/offtec.micro","""
             color-link default "#E8E8E8,#0B0B0C"
             color-link comment "#7A7A82"
             color-link constant "#FFB26B"
@@ -213,11 +208,9 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
             color-link tabbar "#B9B9BF,#141416"
             color-link message "#91D49D,#141416"
             color-link selection "#FFFFFF,#4A2B16"
-        """.trimIndent()+"\n")}
-        val settings=File(microDir,"settings.json")
-        if(!settings.exists()){microDir.mkdirs();settings.writeText("{\n  \"colorscheme\": \"offtec\",\n  \"mouse\": true,\n  \"tabsize\": 4,\n  \"softwrap\": true,\n  \"scrollbar\": true,\n  \"savecursor\": true,\n  \"wordwrap\": true\n}\n")}
-        val bindings=File(microDir,"bindings.json")
-        if(!bindings.exists()){microDir.mkdirs();bindings.writeText("{\n  \"CtrlS\": \"Save\",\n  \"CtrlQ\": \"Quit\",\n  \"CtrlF\": \"Find\"\n}\n")}
+        """.trimIndent()+"\n"))}
+        if(!GuestFs.exists(root,"/root/.config/micro/settings.json")){check(ConfinedFs.writeTextAtomic(root,"/root/.config/micro/settings.json","{\n  \"colorscheme\": \"offtec\",\n  \"mouse\": true,\n  \"tabsize\": 4,\n  \"softwrap\": true,\n  \"scrollbar\": true,\n  \"savecursor\": true,\n  \"wordwrap\": true\n}\n"))}
+        if(!GuestFs.exists(root,"/root/.config/micro/bindings.json")){check(ConfinedFs.writeTextAtomic(root,"/root/.config/micro/bindings.json","{\n  \"CtrlS\": \"Save\",\n  \"CtrlQ\": \"Quit\",\n  \"CtrlF\": \"Find\"\n}\n"))}
     }
     fun toolInstalled(id:String):Boolean { if(id in setOf("jdk","gradle","apktool","go","php","ruby","gcc","apkbuild")&&!File(dir,"tool-$id.ok").isFile)return false; return when(id){
         "jdk"->GuestFs.exists(root,"/usr/local/jdk/bin/java")
@@ -238,16 +231,23 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
         "claude"->GuestFs.exists(root,"/usr/local/bin/claude")
         else->false
     } }
-    private fun linkBin(name:String,target:String){val bin=File(root,"usr/local/bin");bin.mkdirs();val link=File(bin,name);if(java.nio.file.Files.exists(link.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){link.setWritable(true,true);java.nio.file.Files.delete(link.toPath())};java.nio.file.Files.createSymbolicLink(link.toPath(),java.nio.file.Paths.get(target))}
-    private fun extractZip(file:File,dest:File,strip:Int,label:String){dest.mkdirs();java.util.zip.ZipInputStream(BufferedInputStream(file.inputStream())).use{z->var e=z.nextEntry;var done=0L;while(e!=null){val parts=e.name.split("/").filter{it.isNotEmpty()&&it!="."};if(parts.size>strip&&!parts.contains("..")){val out=File(dest,parts.drop(strip).joinToString("/"));if(e.isDirectory)out.mkdirs() else {out.parentFile?.mkdirs();out.outputStream().use{z.copyTo(it)};if(parts.last() in listOf("gradle","java","javac"))out.setExecutable(true,true)}};done+=e.size.coerceAtLeast(0);progress(label,done,file.length()*4);e=z.nextEntry}}}
+    private fun linkBin(name:String,target:String){check(ConfinedFs.replaceSymlink(root,"/usr/local/bin/$name",target)){"Nao foi possivel criar link $name"}}
+    private fun extractZip(file:File,guestDest:String,strip:Int,label:String){ConfinedFs.ensureDir(root,guestDest);java.util.zip.ZipInputStream(BufferedInputStream(file.inputStream())).use{z->var e=z.nextEntry;var done=0L;while(e!=null){val parts=e.name.split("/").filter{it.isNotEmpty()&&it!="."};if(parts.size>strip&&!parts.contains("..")&&parts.none{it.any{c->c.isISOControl()}}){val guest=guestDest+"/"+parts.drop(strip).joinToString("/");if(e.isDirectory)ConfinedFs.ensureDir(root,guest) else check(ConfinedFs.copyAtomic(root,guest,z,parts.last() in listOf("gradle","java","javac"))){"Extracao recusada (caminho inseguro): $guest"}};done+=e.size.coerceAtLeast(0);progress(label,done,file.length()*4);e=z.nextEntry}}}
     fun installOptional(id:String){
+        if(!MaintenanceLock.tryAcquire("loja-$id"))error("Outra manutencao em execucao (${MaintenanceLock.holder()}); aguarde terminar.")
+        try{installOptionalLocked(id)}finally{MaintenanceLock.release("loja-$id")}
+    }
+    /** Chamador ja segura MaintenanceLock("loja-$id"): lock ANTES de matar
+     *  sessoes fecha a janela em que o terminal subia no meio (AI Studio). */
+    fun installOptionalHeld(id:String){installOptionalLocked(id)}
+    private fun installOptionalLocked(id:String){
         if(!running.compareAndSet(false,true))error("Outra instalacao em execucao")
         try{cancelled.set(false);dir.mkdirs();ProotRuntime.unpack(context);File(dir,"tool-$id.ok").delete()
             when(id){
-                "jdk"->{requireSpace(700_000_000L,"instalar JDK",File(dir,"jdk.tar.gz"),File(dir,"jdk.tar.gz.part"),File(root,"usr/local/jdk"));val f=fetch("jdk.tar.gz",JDK_URL,JDK_SHA);val dest=File(root,"usr/local/jdk");if(dest.exists())FilesCore.deleteEntry(dest);dest.mkdirs();progress("Extraindo JDK",0,0);GZIPInputStream(BufferedInputStream(f.inputStream())).use{TarReader.extract(it,dest,1){progress("Extraindo JDK",it,0)}};linkBin("java","../jdk/bin/java");linkBin("javac","../jdk/bin/javac");f.delete();val v=runCapture("java -version 2>&1 | head -3",tolerant=true);val jv=CommandOutput.lineStartingWith(v,"openjdk")?:error("java nao executou: ${CommandOutput.clean(v).take(200)}");emit("JDK instalado: $jv\n")}
-                "gradle"->{requireSpace(500_000_000L,"instalar Gradle",File(dir,"gradle.zip"),File(dir,"gradle.zip.part"),File(root,"usr/local/gradle"));val f=fetch("gradle.zip",GRADLE_URL,GRADLE_SHA);val dest=File(root,"usr/local/gradle");if(dest.exists())FilesCore.deleteEntry(dest);extractZip(f,dest,1,"Extraindo Gradle");linkBin("gradle","../gradle/bin/gradle");f.delete();val v=runCapture("gradle --version 2>&1 | head -5",tolerant=true);val gv=CommandOutput.lineStartingWith(v,"Gradle")?:error("gradle nao executou: ${CommandOutput.clean(v).take(200)}");emit("Gradle instalado: $gv\n")}
-                "apktool"->{requireSpace(80_000_000L,"instalar apktool",File(dir,"apktool.jar"),File(root,"usr/local/lib/apktool.jar"));val f=fetch("apktool.jar",APKTOOL_URL,APKTOOL_SHA);val lib=File(root,"usr/local/lib");lib.mkdirs();f.copyTo(File(lib,"apktool.jar"),true);f.delete();val bin=File(root,"usr/local/bin");bin.mkdirs();File(bin,"apktool").writeText("#!/bin/sh\nexec /usr/local/jdk/bin/java -jar /usr/local/lib/apktool.jar \"\$@\"\n");File(bin,"apktool").setExecutable(true,true);val v=runCapture("apktool --version 2>&1 | tail -1",tolerant=true);val av=CommandOutput.numericVersionLine(v)?:error("apktool nao executou: ${CommandOutput.clean(v).take(200)}");emit("apktool instalado: $av\n")}
-                "go"->{requireSpace(350_000_000L,"instalar Go",File(dir,"go.tar.gz"),File(dir,"go.tar.gz.part"),File(root,"usr/local/go"));val f=fetch("go.tar.gz",GO_URL,GO_SHA);val dest=File(root,"usr/local/go");if(dest.exists())FilesCore.deleteEntry(dest);dest.mkdirs();progress("Extraindo Go",0,0);GZIPInputStream(BufferedInputStream(f.inputStream())).use{TarReader.extract(it,dest,1){progress("Extraindo Go",it,0)}};linkBin("go","../go/bin/go");linkBin("gofmt","../go/bin/gofmt");f.delete();val v=runCapture("go version",tolerant=true);val gv2=CommandOutput.lineStartingWith(v,"go version")?:error("go nao executou: ${CommandOutput.clean(v).take(200)}");emit("Go instalado: $gv2\n")}
+                "jdk"->{requireSpace(700_000_000L,"instalar JDK",File(dir,"jdk.tar.gz"),File(dir,"jdk.tar.gz.part"),File(root,"usr/local/jdk"));val f=fetch("jdk.tar.gz",JDK_URL,JDK_SHA);ConfinedFs.delete(root,"/usr/local/jdk");val dest=ConfinedFs.ensureDir(root,"/usr/local/jdk")?:error("Destino inseguro");progress("Extraindo JDK",0,0);GZIPInputStream(BufferedInputStream(f.inputStream())).use{TarReader.extract(it,dest,1){progress("Extraindo JDK",it,0)}};linkBin("java","../jdk/bin/java");linkBin("javac","../jdk/bin/javac");f.delete();val v=runCapture("java -version 2>&1 | head -3",tolerant=true);val jv=CommandOutput.lineStartingWith(v,"openjdk")?:error("java nao executou: ${CommandOutput.clean(v).take(200)}");emit("JDK instalado: $jv\n")}
+                "gradle"->{requireSpace(500_000_000L,"instalar Gradle",File(dir,"gradle.zip"),File(dir,"gradle.zip.part"),File(root,"usr/local/gradle"));val f=fetch("gradle.zip",GRADLE_URL,GRADLE_SHA);ConfinedFs.delete(root,"/usr/local/gradle");extractZip(f,"/usr/local/gradle",1,"Extraindo Gradle");linkBin("gradle","../gradle/bin/gradle");f.delete();val v=runCapture("gradle --version 2>&1 | head -5",tolerant=true);val gv=CommandOutput.lineStartingWith(v,"Gradle")?:error("gradle nao executou: ${CommandOutput.clean(v).take(200)}");emit("Gradle instalado: $gv\n")}
+                "apktool"->{requireSpace(80_000_000L,"instalar apktool",File(dir,"apktool.jar"),File(root,"usr/local/lib/apktool.jar"));val f=fetch("apktool.jar",APKTOOL_URL,APKTOOL_SHA);check(ConfinedFs.copyAtomic(root,"/usr/local/lib/apktool.jar",f.inputStream())){"Destino do apktool inseguro"};f.delete();check(ConfinedFs.writeTextAtomic(root,"/usr/local/bin/apktool","#!/bin/sh\nexec /usr/local/jdk/bin/java -jar /usr/local/lib/apktool.jar \"\$@\"\n",true)){"Destino do apktool inseguro"};val v=runCapture("apktool --version 2>&1 | tail -1",tolerant=true);val av=CommandOutput.numericVersionLine(v)?:error("apktool nao executou: ${CommandOutput.clean(v).take(200)}");emit("apktool instalado: $av\n")}
+                "go"->{requireSpace(350_000_000L,"instalar Go",File(dir,"go.tar.gz"),File(dir,"go.tar.gz.part"),File(root,"usr/local/go"));val f=fetch("go.tar.gz",GO_URL,GO_SHA);ConfinedFs.delete(root,"/usr/local/go");val dest=ConfinedFs.ensureDir(root,"/usr/local/go")?:error("Destino inseguro");progress("Extraindo Go",0,0);GZIPInputStream(BufferedInputStream(f.inputStream())).use{TarReader.extract(it,dest,1){progress("Extraindo Go",it,0)}};linkBin("go","../go/bin/go");linkBin("gofmt","../go/bin/gofmt");f.delete();val v=runCapture("go version",tolerant=true);val gv2=CommandOutput.lineStartingWith(v,"go version")?:error("go nao executou: ${CommandOutput.clean(v).take(200)}");emit("Go instalado: $gv2\n")}
                 "apkbuild"->installApkBuild()
                 "php"->installDebs(PHP_DEBS,"PHP","php -v | head -1",listOf("PHP 8"))
                 "ruby"->installDebs(RUBY_DEBS,"Ruby","ruby -v",listOf("ruby 3"))
@@ -262,11 +262,17 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
         requireSpace(160_000_000L,"instalar $label")
         for((name,url,sha) in debs){val deb=fetch("$name.deb",url,sha);progress("Instalando $label",0,0);extractDeb(deb,root,label);deb.delete()}
         // symlinks de conveniencia quando o pacote so traz binario versionado
-        for((link,target) in listOf("php" to "php8.2","ruby" to "ruby3.1","gcc" to "gcc-12","g++" to "g++-12","cc" to "gcc-12")){val t=File(root,"usr/bin/$target");val l=File(root,"usr/bin/$link");if(GuestFs.exists(root,"/usr/bin/$target")&&!java.nio.file.Files.exists(l.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))runCatching{java.nio.file.Files.createSymbolicLink(l.toPath(),java.nio.file.Paths.get(target))}}
+        for((link,target) in listOf("php" to "php8.2","ruby" to "ruby3.1","gcc" to "gcc-12","g++" to "g++-12","cc" to "gcc-12")){if(GuestFs.exists(root,"/usr/bin/$target")&&!ConfinedFs.existsNoFollow(root,"/usr/bin/$link"))ConfinedFs.replaceSymlink(root,"/usr/bin/$link",target)}
         val v=runCapture(verify,tolerant=true);val missing=ToolVerify.missing(v,expected);if(missing.isNotEmpty())error("$label nao executou (faltando: ${missing.joinToString(", ")}): ${CommandOutput.clean(v).take(200)}");emit("$label instalado: ${CommandOutput.clean(v).lines().firstOrNull{it.isNotBlank()}.orEmpty()}\n")
     }
     fun removeOptional(id:String):Boolean{
         if(running.get())return false
+        if(!MaintenanceLock.tryAcquire("loja-remover-$id"))return false
+        try{return removeOptionalLocked(id)}finally{MaintenanceLock.release("loja-remover-$id")}
+    }
+    /** Chamador ja segura MaintenanceLock("loja-remover-$id"). */
+    fun removeOptionalHeld(id:String):Boolean=if(running.get())false else removeOptionalLocked(id)
+    private fun removeOptionalLocked(id:String):Boolean{
         if(id in setOf("python","node","git","zsh","claude","micro","neofetch","utils"))return false
         val targets=when(id){
             "jdk"->listOf("usr/local/jdk","usr/local/bin/java","usr/local/bin/javac")
@@ -279,24 +285,24 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
             "gcc"->listOf("usr/bin/gcc-12","usr/bin/g++-12","usr/bin/gcc","usr/bin/g++","usr/bin/cc")
             else->return false
         }
-        var ok=true;for(t in targets){val f=File(root,t);if(java.nio.file.Files.exists(f.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)&&!FilesCore.deleteEntry(f))ok=false}
+        var ok=true;for(t in targets){if(ConfinedFs.existsNoFollow(root,"/"+t)&&!ConfinedFs.delete(root,"/"+t))ok=false}
         File(dir,"tool-$id.ok").delete();return ok
     }
 
     /** Script alforge-build + template: sempre presentes (erro nomeado se o
      *  Compilador APK ainda nao foi instalado na Loja). */
     fun writeApkBuildAssets(){
+        if(!MaintenanceLock.tryAcquire("assets"))return
+        try{writeApkBuildAssetsLocked()}finally{MaintenanceLock.release("assets")}
+    }
+    fun writeApkBuildAssetsLocked(){
         // Reparo no upgrade/abertura (sem refazer Setup): 7z.so apontava p/
         // ../../p7zip (inexistente); alvo certo e ../p7zip/7z.so.
-        runCatching{val p7=File(root,"usr/lib/p7zip/7z.so");if(p7.isFile){val link=File(root,"usr/lib/aarch64-linux-gnu/7z.so");link.parentFile?.mkdirs();val cur=if(java.nio.file.Files.isSymbolicLink(link.toPath()))java.nio.file.Files.readSymbolicLink(link.toPath()).toString() else null;if(cur!="../p7zip/7z.so"){if(java.nio.file.Files.exists(link.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))java.nio.file.Files.delete(link.toPath());java.nio.file.Files.createSymbolicLink(link.toPath(),java.nio.file.Paths.get("../p7zip/7z.so"))}}}
-        val bin=File(root,"usr/local/bin");bin.mkdirs()
-        val script=File(bin,"alforge-build")
-        context.assets.open("apkbuild/alforge-build.sh").use{input->script.outputStream().use{input.copyTo(it)}}
-        script.setExecutable(true,false)
-        val tpl=File(root,"usr/local/share/alforge/template")
+        if(GuestFs.isFile(root,"/usr/lib/p7zip/7z.so"))ConfinedFs.replaceSymlink(root,"/usr/lib/aarch64-linux-gnu/7z.so","../p7zip/7z.so")
+        ConfinedFs.ensureDir(root,"/usr/local/bin")
+        context.assets.open("apkbuild/alforge-build.sh").use{input->check(ConfinedFs.copyAtomic(root,"/usr/local/bin/alforge-build",input,true)){"Destino do alforge-build inseguro"}}
         for(rel in listOf("AndroidManifest.xml","LEIA-ME.txt","res/values/strings.xml","src/com/exemplo/meuapp/MainActivity.java")){
-            val dest=File(tpl,rel);dest.parentFile?.mkdirs()
-            context.assets.open("apkbuild/template/$rel").use{input->dest.outputStream().use{input.copyTo(it)}}
+            context.assets.open("apkbuild/template/$rel").use{input->check(ConfinedFs.copyAtomic(root,"/usr/local/share/alforge/template/$rel",input)){"Destino do template inseguro"}}
         }
     }
     /** Compilador APK: aapt/zipalign arm64 (Debian) + ecj/apksigner (jars) +
@@ -306,36 +312,33 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
         requireSpace(220_000_000L,"instalar Compilador APK",File(dir,"platform-30.zip"),File(dir,"platform-30.zip.part"),File(root,"usr/local/alforge-apk"))
         for((name,url,sha) in APKBUILD_DEBS){val deb=fetch("$name.deb",url,sha);progress("Instalando Compilador APK",0,0);extractDeb(deb,root,"Compilador APK");deb.delete()}
         // libbacktrace (dep do aapt) precisa de 7z.so no caminho do loader
-        val libDir=File(root,"usr/lib/aarch64-linux-gnu");libDir.mkdirs()
-        val link=File(libDir,"7z.so")
-        if(java.nio.file.Files.exists(link.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS))java.nio.file.Files.delete(link.toPath())
-        runCatching{java.nio.file.Files.createSymbolicLink(link.toPath(),java.nio.file.Paths.get("../p7zip/7z.so"))}
-        val dest=File(root,"usr/local/alforge-apk");dest.mkdirs()
-        val r8=fetch("r8.jar",R8_URL,R8_SHA);r8.copyTo(File(dest,"r8.jar"),true);r8.delete()
+        ConfinedFs.ensureDir(root,"/usr/lib/aarch64-linux-gnu")
+        ConfinedFs.replaceSymlink(root,"/usr/lib/aarch64-linux-gnu/7z.so","../p7zip/7z.so")
+        ConfinedFs.ensureDir(root,"/usr/local/alforge-apk")
+        val r8=fetch("r8.jar",R8_URL,R8_SHA);check(ConfinedFs.copyAtomic(root,"/usr/local/alforge-apk/r8.jar",r8.inputStream())){"Destino do r8 inseguro"};r8.delete()
         val plat=fetch("platform-30.zip",PLATFORM_URL,PLATFORM_SHA)
         progress("Extraindo android.jar",0,0)
         var found=false
-        java.util.zip.ZipInputStream(BufferedInputStream(plat.inputStream())).use{z->var e=z.nextEntry;while(e!=null){if(e.name=="android-11/android.jar"){File(dest,"android.jar").outputStream().use{z.copyTo(it)};found=true;break};e=z.nextEntry}}
+        java.util.zip.ZipInputStream(BufferedInputStream(plat.inputStream())).use{z->var e=z.nextEntry;while(e!=null){if(e.name=="android-11/android.jar"){found=ConfinedFs.copyAtomic(root,"/usr/local/alforge-apk/android.jar",z);break};e=z.nextEntry}}
         plat.delete()
-        if(!found||!File(dest,"android.jar").isFile)error("android.jar nao encontrado no platform-30.zip oficial")
-        writeApkBuildAssets()
+        if(!found||!GuestFs.isFile(root,"/usr/local/alforge-apk/android.jar"))error("android.jar nao encontrado no platform-30.zip oficial")
+        writeApkBuildAssetsLocked()
         val v=runCapture("aapt version 2>&1 | head -1; zipalign 2>&1 | head -1; ls /usr/local/alforge-apk; true",tolerant=true)
         if(!v.contains("Android Asset Packaging Tool")||!v.contains("android.jar"))error("Compilador APK nao verificou: ${CommandOutput.clean(v).take(200)}")
         emit("Compilador APK instalado: aapt + ecj + d8 + zipalign + apksigner. Use o botao Compilar em Arquivos ou o comando alforge-build.\n")
     }
-    private fun ensureClaudeLink(){GuestFs.repairStructure(root);val bin=File(root,"usr/local/bin");bin.mkdirs();val cli=File(bin,"claude");if(java.nio.file.Files.exists(cli.toPath(),java.nio.file.LinkOption.NOFOLLOW_LINKS)){if(!java.nio.file.Files.isSymbolicLink(cli.toPath()))cli.setWritable(true,true);java.nio.file.Files.delete(cli.toPath())};java.nio.file.Files.createSymbolicLink(cli.toPath(),java.nio.file.Paths.get("../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"));
+    private fun ensureClaudeLink(){GuestFs.repairStructure(root);check(ConfinedFs.replaceSymlink(root,"/usr/local/bin/claude","../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")){"Nao foi possivel criar o link do claude"};ConfinedFs.chmod(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",true)}
         // Exe resolvido confinado ao rootfs (guestFile segue o symlink
         // link2symlink sem sair do guest). chmod e best-effort: canExecute()
         // do host pode dar falso negativo no Android p/ binario que roda
         // via proot, entao NAO aborta aqui — quem valida execucao real e
         // o runCapture("claude --version") no proot, logo em seguida.
-        GuestFs.guestFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")?.takeIf{it.absolutePath.startsWith(root.absolutePath+"/")}?.let{runCatching{it.setExecutable(true,false)}}}
     private fun versionFile(claude:String){val node=runCatching{CommandOutput.lineStartingWith(runCapture("node --version",tolerant=true),"v")}.getOrNull()?:"?";atomicWrite(File(context.filesDir,"versions.txt"),"Node: $node\nClaude Code: $claude\n")}
-    private fun atomicWrite(file:File,text:String){file.parentFile?.mkdirs();val tmp=File(file.parentFile,".${file.name}.tmp");tmp.writeText(text);RandomAccessFile(tmp,"rw").use{it.fd.sync()};if(file.exists()&&!file.delete())error("Nao foi possivel substituir ${file.name}");check(tmp.renameTo(file))}
+    private fun atomicWrite(file:File,text:String){file.parentFile?.mkdirs();if(java.nio.file.Files.isSymbolicLink(file.toPath()))java.nio.file.Files.delete(file.toPath());val tmp=File.createTempFile(".${file.name}-",".tmp",file.parentFile);try{tmp.writeText(text);RandomAccessFile(tmp,"rw").use{it.fd.sync()};try{java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)}catch(_:java.nio.file.AtomicMoveNotSupportedException){java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)}}finally{tmp.delete()}}
     private fun save(s:SetupStage)=SetupState.write(File(dir,"stage"),s)
     private fun fetch(name:String,url:String,sha:String,algorithm:String="SHA-256"):File {val f=File(dir,name);val hash=if(algorithm=="SHA-512")SetupDownloads::sha512 else SetupDownloads::sha256;if(f.exists()&&runCatching{hash(f).equals(sha,true)}.getOrDefault(false))return f;val part=File(dir,"$name.part");if(part.exists()&&runCatching{hash(part).equals(sha,true)}.getOrDefault(false)){if(SetupDownloads.publishPart(part,f))return f};SetupDownloads.download(url,File(dir,"$name.part"),sha,{a,b->progress("Baixando ${if(name=="rootfs.tar.xz")"Debian" else if(name=="node.tar.xz")"Node.js" else if(name=="atomic.deb")"libatomic" else if(name=="python.tar.gz")"Python" else if(name.endsWith(".deb"))name.removeSuffix(".deb") else if(name=="r8.jar")"d8 (R8)" else if(name=="platform-30.zip")"Android platform (android.jar)" else "Claude Code"}",a,b)},{cancelled.get()},algorithm);if(!SetupDownloads.publishPart(File(dir,"$name.part"),f))error("Nao foi possivel publicar download $name");return f}
     private fun extractDeb(file:File,dest:File,label:String){var found=false;DataInputStream(BufferedInputStream(file.inputStream())).use{d->val magic=ByteArray(8);d.readFully(magic);check(String(magic)=="!<arch>\n"){"DEB ar invalido (${file.name})"};while(true){val h=ByteArray(60);try{d.readFully(h)}catch(_:EOFException){break};val name=String(h,0,16).trim().removeSuffix("/");val size=String(h,48,10).trim().toLongOrNull()?:error("DEB com tamanho invalido (${file.name})");check(size>=0){"DEB com tamanho negativo (${file.name})"};if(name=="data.tar.xz"||name=="data.tar.gz"){progress("Extraindo $label",0,0);val raw=NonClosingInput(d);val input=if(name.endsWith(".gz"))GZIPInputStream(BufferedInputStream(raw)) else XZInputStream(raw);input.use{TarReader.extract(it,dest){progress("Extraindo $label",it,0)}};found=true;break};skipExact(d,size);if(size%2L!=0L&&d.read()<0)throw EOFException("DEB desalinhado (${file.name})")}};check(found){"DEB sem data.tar (${file.name})"}}
-    private fun postFiles(){runCatching{writeApkBuildAssets()};val etc=File(root,"etc");etc.setWritable(true,true);etc.setExecutable(true,true);if(!etc.exists())etc.mkdirs();for(n in arrayOf("resolv.conf","hosts")){val f=File(etc,n);if(f.isFile&&!java.nio.file.Files.isSymbolicLink(f.toPath()))continue;if(java.nio.file.Files.isSymbolicLink(f.toPath())||f.exists()){f.setWritable(true,true);check(f.delete())};File(etc,".$n.tmp").apply{writeText(if(n=="hosts")"127.0.0.1 localhost\n::1 localhost\n" else "nameserver 1.1.1.1\nnameserver 8.8.8.8\n");check(renameTo(f))}};File(root,"root/workspace").mkdirs()}
+    private fun postFiles(){runCatching{writeApkBuildAssets()};ConfinedFs.ensureDir(root,"/etc");for(n in arrayOf("resolv.conf","hosts")){val guest="/etc/$n";val f=GuestFs.guestFile(root,guest);if(f!=null&&f.isFile&&!java.nio.file.Files.isSymbolicLink(f.toPath()))continue;check(ConfinedFs.writeTextAtomic(root,guest,if(n=="hosts")"127.0.0.1 localhost\n::1 localhost\n" else "nameserver 1.1.1.1\nnameserver 8.8.8.8\n")){"Nao foi possivel escrever $guest"}};ConfinedFs.ensureDir(root,"/root/workspace")}
     private fun skipExact(d:InputStream,n:Long){var left=n;while(left>0){val x=d.skip(left);if(x>0)left-=x else {if(d.read()<0)throw EOFException("DEB truncado");left--}}}
     private fun command(vararg args:String):Process {val bin=File(context.filesDir,"bin");val p=ProcessBuilder(*args).directory(context.filesDir).redirectErrorStream(true);p.environment().putAll(ProotRuntime.env(context,bin).associate{it.substringBefore("=") to it.substringAfter("=")});return p.start()}
     private fun runProot(cmd:String){val bin=ProotRuntime.unpack(context);val work=context.getSharedPreferences("app",Context.MODE_PRIVATE).getString("workdir","/root/workspace")?:"/root/workspace";val p=command(*ProotRuntime.argv(context,bin,root,work,cmd));val reader=Thread{p.inputStream.bufferedReader().useLines{lines->lines.forEach{val l=CommandOutput.clean(it);if(l.isNotBlank())emit(l+"\n")}}};reader.start();if(!p.waitFor(600,java.util.concurrent.TimeUnit.SECONDS)){p.destroyForcibly();error("Comando excedeu 600 s: $cmd")};reader.join(5000);if(p.exitValue()!=0)error("Comando falhou (exit ${p.exitValue()})")}

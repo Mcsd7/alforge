@@ -323,7 +323,7 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
     <div class="wrap">
       <div class="hero-meta revelar">
         <span>ALFORGE / PRODUTO 001</span>
-        <span>VERSÃO 2.6.6</span>
+        <span>VERSÃO 2.9.0</span>
         <span>ANDROID ARM64</span>
         <span class="meta-verde">● SEM ROOT · SEM PC</span>
         <span class="contador-meta" data-downloads hidden><b data-downloads-num>—</b> DOWNLOADS</span>
@@ -385,7 +385,7 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
         <article class="passo revelar">
           <span class="passo-num">/02</span>
           <h3>Cole uma chave gratuita</h3>
-          <p>Escolha um provedor, cole sua chave e toque no modelo pronto. Sem digitar endereço, sem configurar arquivo. A chave fica cifrada no aparelho e nunca sai dele.</p>
+          <p>Escolha um provedor, cole sua chave e toque no modelo pronto. Sem digitar endereço, sem configurar arquivo. A chave fica cifrada no Android e é enviada somente ao provedor que você escolheu, para gerar as respostas.</p>
         </article>
         <article class="passo revelar">
           <span class="passo-num">/03</span>
@@ -569,21 +569,21 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
           <div><dt>Espaço livre</dt><dd>≈ 2,5 GB</dd></div>
           <div><dt>Internet</dt><dd>Só na instalação e nas chamadas de IA</dd></div>
           <div><dt>Conta paga</dt><dd>Não precisa</dd></div>
-          <div><dt>Versão</dt><dd>2.6.6 · APK direto</dd></div>
+          <div><dt>Versão</dt><dd>2.9.0 · APK direto</dd></div>
         </dl>
 
         <div class="baixar revelar">
           <div class="baixar-cab">
             <h3>ALFORGE</h3>
-            <span class="baixar-versao">v2.6.6</span>
+            <span class="baixar-versao">v2.9.0</span>
           </div>
           <p class="baixar-sub">Android ARM64 · instalação direta, sem Play Store</p>
           <div class="contador" data-downloads hidden aria-live="polite">
             <span class="contador-num" data-downloads-num>—</span>
             <span class="contador-rotulo">downloads do APK<small>contagem ao vivo · GitHub Releases</small></span>
           </div>
-          <a class="btn btn-primario btn-grande btn-bloco" href="https://github.com/Mcsd7/alforge/releases/latest/download/Alforge-2.6.6.apk" data-download>Baixar o APK <span aria-hidden="true">↓</span></a>
-          <p class="baixar-nota">O Android vai pedir permissão para instalar fora da loja. Suas chaves ficam cifradas no aparelho.</p>
+          <a class="btn btn-primario btn-grande btn-bloco" href="https://github.com/Mcsd7/alforge/releases/download/v2.9.0/Alforge-2.9.0.apk" data-download>Baixar o APK <span aria-hidden="true">↓</span></a>
+          <p class="baixar-nota">O Android vai pedir permissão para instalar fora da loja. Suas chaves ficam cifradas no Android e só vão para o provedor escolhido.<br>SHA-256 do APK 2.9.0: <code>82f2ceaf1d9bf78e3794bd0f5fc0803a3c04e97d3d2edd2ec5966e2f50fb267b</code></p>
           <ol class="baixar-passos">
             <li><span>1</span>Baixe e instale o APK</li>
             <li><span>2</span>Abra e deixe o ambiente montar</li>
@@ -607,7 +607,7 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
 
       <details class="revelar">
         <summary>É grátis mesmo?</summary>
-        <p>O app é gratuito e os provedores têm cotas gratuitas diárias. Quando a cota de um modelo acaba, o app tenta outro modelo ou provedor. Nenhuma cobrança é feita pelo ALFORGE — e a rotação automática nunca usa modelo pago.</p>
+        <p>O app é gratuito e os provedores têm cotas gratuitas diárias. Quando a cota de um modelo acaba, o app tenta outro modelo do mesmo provedor. Nenhuma cobrança é feita pelo ALFORGE — e a rotação automática nunca usa modelo pago.</p>
       </details>
       <details class="revelar">
         <summary>Preciso de PC ou de root?</summary>
@@ -615,7 +615,11 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
       </details>
       <details class="revelar">
         <summary>Minha chave de API fica segura?</summary>
-        <p>Fica cifrada no aparelho com a chave do Android Keystore, mascarada na tela e fora de qualquer registro. O agente não tem acesso a ela: quem conversa com o provedor é um gateway local isolado.</p>
+        <p>Fica cifrada no Android com a chave do Android Keystore, mascarada na tela e fora de qualquer registro. Ela é enviada somente ao provedor que você escolheu, para gerar as respostas — é assim que qualquer app de IA funciona. O agente em si não recebe a chave: quem conversa com o provedor é um gateway local do próprio app.</p>
+      </details>
+      <details class="revelar">
+        <summary>O Linux dentro do app é isolado (sandbox)?</summary>
+        <p>Não — e a gente prefere ser direto: o Linux roda via proot com as permissões do próprio ALFORGE, não numa sandbox isolada do resto do app. Por isso, só rode projetos e comandos em que você confia, igual a um terminal de verdade. Você escolhe se o agente executa sem pedir ou pergunta antes de cada ação.</p>
       </details>
       <details class="revelar">
         <summary>É um produto oficial da Anthropic ou do Google?</summary>
@@ -658,7 +662,7 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
         <a href="#download">05 — Download</a>
       </nav>
       <div class="rodape-spec">
-        <span>VERSÃO 2.6.6</span>
+        <span>VERSÃO 2.9.0</span>
         <span>DEBIAN 12 / PROOT</span>
         <span>ANDROID ARM64</span>
         <span>CÓDIGO ABERTO · GPL-3.0</span>

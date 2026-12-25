@@ -15,10 +15,12 @@ object SetupDownloads {
     fun sha256(file: File): String = digest(file,"SHA-256")
     fun sha512(file: File): String = digest(file,"SHA-512")
     private fun digest(file:File,algorithm:String):String { val md=MessageDigest.getInstance(algorithm); file.inputStream().use { i -> val b=ByteArray(65536); while(true){val n=i.read(b);if(n<0)break;md.update(b,0,n)} }; return md.digest().joinToString(""){ "%02x".format(it) } }
-    fun download(url:String, part:File, expected:String, progress:(Long,Long)->Unit={_,_->}, cancelled:()->Boolean={false}, algorithm:String="SHA-256") { part.parentFile?.mkdirs();val sidecar=File(part.parentFile,part.name+".meta");val tag="$url\n$expected";if(part.exists()&&(!sidecar.isFile||runCatching{sidecar.readText()!=tag}.getOrDefault(true)))part.delete();runCatching{sidecar.writeText(tag)};var failure:Exception?=null;repeat(4){attempt->if(cancelled())throw InterruptedIOException("Download cancelado");var c:HttpURLConnection?=null;try{val offset=if(part.exists())part.length()else 0L;c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=20000;readTimeout=60000;setRequestProperty("User-Agent","Alforge/2.7.0");if(offset>0)setRequestProperty("Range","bytes=$offset-");connect()};val code=c.responseCode;if(shouldResetAfter416(offset,code)){part.delete();throw IOException("Servidor recusou retomada; reiniciando download")};if(code !in 200..299)throw IOException(if(code==404||code==403)"HTTP $code: arquivo nao esta mais no servidor (versao pinada saiu do ar). Atualize o ALFORGE e tente de novo." else "HTTP $code");val append=shouldAppend(offset,code);if(append&&!validContentRange(c.getHeaderField("Content-Range"),offset)){part.delete();throw IOException("Content-Range invalido; reiniciando download")};if(offset>0&&!append)part.delete();val total=(c.getHeaderField("Content-Length")?.toLongOrNull()?:-1L)+(if(append)offset else 0L);c.inputStream.use{input->FileOutputStream(part,append).use{out->val b=ByteArray(65536);while(true){if(cancelled())throw InterruptedIOException("Download cancelado");val n=input.read(b);if(n<0)break;out.write(b,0,n);progress(part.length(),total)};out.fd.sync()}};if(!digest(part,algorithm).equals(expected,true)){part.delete();sidecar.delete();throw IOException("$algorithm invalido (arquivo do servidor nao confere; nao vou baixar de novo)")};sidecar.delete();return}catch(e:Exception){failure=e;if(cancelled())throw InterruptedIOException("Download cancelado");if(e.message?.contains("invalido (arquivo")==true||e.message?.startsWith("HTTP 404")==true||e.message?.startsWith("HTTP 403")==true)throw e;if(attempt<3)Thread.sleep(500L shl attempt)}finally{c?.disconnect()}};throw IOException("Download falhou: ${failure?.message}",failure) }
+    fun download(url:String, part:File, expected:String, progress:(Long,Long)->Unit={_,_->}, cancelled:()->Boolean={false}, algorithm:String="SHA-256") { part.parentFile?.mkdirs();val sidecar=File(part.parentFile,part.name+".meta");val tag="$url\n$expected";if(part.exists()&&(!sidecar.isFile||runCatching{sidecar.readText()!=tag}.getOrDefault(true)))part.delete();runCatching{sidecar.writeText(tag)};var failure:Exception?=null;repeat(4){attempt->if(cancelled())throw InterruptedIOException("Download cancelado");var c:HttpURLConnection?=null;try{val offset=if(part.exists())part.length()else 0L;c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=20000;readTimeout=60000;setRequestProperty("User-Agent","Alforge/2.9.0");if(offset>0)setRequestProperty("Range","bytes=$offset-");connect()};val code=c.responseCode;if(shouldResetAfter416(offset,code)){part.delete();throw IOException("Servidor recusou retomada; reiniciando download")};if(code !in 200..299)throw IOException(if(code==404||code==403)"HTTP $code: arquivo nao esta mais no servidor (versao pinada saiu do ar). Atualize o ALFORGE e tente de novo." else "HTTP $code");val append=shouldAppend(offset,code);if(append&&!validContentRange(c.getHeaderField("Content-Range"),offset)){part.delete();throw IOException("Content-Range invalido; reiniciando download")};if(offset>0&&!append)part.delete();val total=(c.getHeaderField("Content-Length")?.toLongOrNull()?:-1L)+(if(append)offset else 0L);c.inputStream.use{input->FileOutputStream(part,append).use{out->val b=ByteArray(65536);while(true){if(cancelled())throw InterruptedIOException("Download cancelado");val n=input.read(b);if(n<0)break;out.write(b,0,n);progress(part.length(),total)};out.fd.sync()}};if(!digest(part,algorithm).equals(expected,true)){part.delete();sidecar.delete();throw IOException("$algorithm invalido (arquivo do servidor nao confere; nao vou baixar de novo)")};sidecar.delete();return}catch(e:Exception){failure=e;if(cancelled())throw InterruptedIOException("Download cancelado");if(e.message?.contains("invalido (arquivo")==true||e.message?.startsWith("HTTP 404")==true||e.message?.startsWith("HTTP 403")==true)throw e;if(attempt<3)Thread.sleep(500L shl attempt)}finally{c?.disconnect()}};throw IOException("Download falhou: ${failure?.message}",failure) }
 }
 
-class OutputHistory(private val capBytes:Int=512*1024){private val value=StringBuilder();private var bytes=0;@Synchronized fun append(s:String){value.append(s);bytes+=s.toByteArray(Charsets.UTF_8).size;if(bytes>capBytes){var excess=bytes-capBytes;var cut=0;while(excess>0&&cut<value.length){val cp=Character.codePointAt(value,cut);cut+=Character.charCount(cp);excess-=String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).size};bytes-=value.substring(0,cut).toByteArray(Charsets.UTF_8).size;value.delete(0,cut)}};@Synchronized fun clear(){value.setLength(0);bytes=0};@Synchronized fun snapshot()=value.toString();@Synchronized fun byteSize()=bytes}
+class OutputHistory(private val capBytes:Int=512*1024){private val chunks=ArrayDeque<Pair<String,Int>>();private var bytes=0
+ @Synchronized fun append(s:String){if(s.isEmpty())return;val b=s.toByteArray(Charsets.UTF_8).size;chunks.addLast(s to b);bytes+=b;while(bytes>capBytes&&chunks.size>1){bytes-=chunks.removeFirst().second};if(bytes>capBytes&&chunks.isNotEmpty()){val (only,ob)=chunks.removeFirst();val excess=ob-capBytes;var cut=0;var removed=0;while(removed<excess&&cut<only.length){val cp=Character.codePointAt(only,cut);cut+=Character.charCount(cp);removed+=when{cp<128->1;cp<2048->2;cp<65536->3;else->4}};val kept=only.substring(cut);val kb=kept.toByteArray(Charsets.UTF_8).size;chunks.addFirst(kept to kb);bytes=kb}}
+ @Synchronized fun clear(){chunks.clear();bytes=0};@Synchronized fun snapshot()=chunks.joinToString(""){it.first};@Synchronized fun byteSize()=bytes}
 object SessionDecision { fun shouldReconnect(alive:Boolean,fdValid:Boolean)=alive&&fdValid }
 
 /** Pure marker decision: stage is informational; valid files/markers drive recovery. */
@@ -226,46 +228,56 @@ object GuestFs {
      * item faltante, sem rebaixar componente valido. Retorna o que reparou.
      */
     fun repairStructure(root:File):List<String> {
+        // C3 (revisao AI Studio 2.8.0): TODA escrita/link/chmod daqui passa
+        // pelo ConfinedFs — symlink plantado em etc/ ou usr/ apontando p/
+        // fora do rootfs nao recebe escrita nem delete do host.
         val done=mutableListOf<String>()
-        fun nofollow(f:File)=Files.exists(f.toPath(),LinkOption.NOFOLLOW_LINKS)
-        fun link(from:File,target:String,label:String){runCatching{
-            from.parentFile?.mkdirs()
-            if(nofollow(from)){if(!Files.isSymbolicLink(from.toPath()))from.setWritable(true,true);Files.delete(from.toPath())}
-            Files.createSymbolicLink(from.toPath(),java.nio.file.Paths.get(target));done.add(label)}}
-        // machine-id: symlink quebrado/ausente -> arquivo novo
-        if(!isFile(root,"/etc/machine-id"))runCatching{
-            val f=File(root,"etc/machine-id");f.parentFile?.mkdirs()
-            if(nofollow(f)){if(!Files.isSymbolicLink(f.toPath()))f.setWritable(true,true);Files.delete(f.toPath())}
-            f.writeText(java.util.UUID.randomUUID().toString().replace("-","")+"\n");done.add("etc/machine-id recriado")}
+        // machine-id: symlink quebrado/ausente -> arquivo novo confinado
+        if(!isFile(root,"/etc/machine-id")){
+            val id=java.util.UUID.randomUUID().toString().replace("-","")+"\n"
+            if(ConfinedFs.writeTextAtomic(root,"/etc/machine-id",id)||
+                (ConfinedFs.delete(root,"/etc/machine-id")&&ConfinedFs.writeTextAtomic(root,"/etc/machine-id",id)))
+                done.add("etc/machine-id recriado")}
         // os-release: symlink padrao se o alvo existe
-        if(!isFile(root,"/etc/os-release")&&isFile(root,"/usr/lib/os-release"))
-            link(File(root,"etc/os-release"),"../usr/lib/os-release","etc/os-release religado")
+        if(!isFile(root,"/etc/os-release")&&isFile(root,"/usr/lib/os-release")&&
+            ConfinedFs.replaceSymlink(root,"/etc/os-release","../usr/lib/os-release"))
+            done.add("etc/os-release religado")
         // bin -> usr/bin (merged-usr) se bin sumiu
-        if(!nofollow(File(root,"bin"))&&isDirectory(root,"/usr/bin"))
-            link(File(root,"bin"),"usr/bin","bin -> usr/bin recriado")
-        // sh -> dash se o shell sumiu mas o dash existe
-        if(!exists(root,"/bin/sh")&&exists(root,"/usr/bin/dash")){
-            val binHost=resolve(root,"/bin")
-            if(binHost!=null&&binHost.isDirectory)link(File(binHost,"sh"),"dash","sh -> dash recriado")}
-        // permissoes de execucao (chmod, nunca re-download)
+        if(!ConfinedFs.existsNoFollow(root,"/bin")&&isDirectory(root,"/usr/bin")&&
+            ConfinedFs.replaceSymlink(root,"/bin","usr/bin"))
+            done.add("bin -> usr/bin recriado")
+        // sh -> dash se o shell sumiu mas o dash existe (pai /bin confinado:
+        // merged-usr legitimo resolve dentro; link p/ fora e recusado)
+        if(!exists(root,"/bin/sh")&&exists(root,"/usr/bin/dash")&&
+            ConfinedFs.replaceSymlink(root,"/bin/sh","dash"))
+            done.add("sh -> dash recriado")
+        // permissoes de execucao (chmod confinado, nunca re-download)
         for((path,label) in listOf("/usr/local/bin/node" to "node +x",
             "/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe" to "claude.exe +x")){
-            // guestFile resolve confinado ao rootfs: o chmod cai no arquivo
-            // real dentro do guest, nunca segue symlink p/ fora do root.
-            val f=guestFile(root,path)?.takeIf{it.absolutePath.startsWith(root.absolutePath+"/")}
-            if(f!=null&&f.length()>0&&!f.canExecute()&&runCatching{f.setExecutable(true,false)}.getOrDefault(false))done.add(label)}
+            val f=guestFile(root,path)
+            if(f!=null&&f.length()>0&&!f.canExecute()&&
+                ConfinedFs.chmod(root,path,executable=true))done.add(label)}
         // claude.exe symlink absoluto do host (link2symlink) -> relativo
-        // estavel, p/ nenhuma checagem host/guest voltar a divergir.
-        val exeHost=File(root,"usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")
-        val nativeHost=File(root,"usr/local/lib/node_modules/@anthropic-ai/claude-code-linux-arm64/claude")
-        if(Files.isSymbolicLink(exeHost.toPath())&&nativeHost.isFile&&nativeHost.length()>0){
-            val cur=runCatching{Files.readSymbolicLink(exeHost.toPath()).toString()}.getOrNull()
-            if(cur!="../../claude-code-linux-arm64/claude")
-                link(exeHost,"../../claude-code-linux-arm64/claude","claude.exe religado (relativo)")}
+        // estavel, p/ nenhuma checagem host/guest voltar a divergir. Leitura
+        // do link so com pai resolvido confinado dentro do rootfs.
+        val exeGuest="/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+        val exeParent=resolve(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin")
+        val rootCanon=runCatching{root.canonicalFile}.getOrNull()
+        val parentCanon=exeParent?.let{runCatching{it.canonicalFile}.getOrNull()}
+        if(rootCanon!=null&&parentCanon!=null&&
+            (parentCanon==rootCanon||parentCanon.path.startsWith(rootCanon.path+File.separator))&&
+            isFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code-linux-arm64/claude")){
+            val exeHost=File(parentCanon,"claude.exe")
+            if(Files.isSymbolicLink(exeHost.toPath())){
+                val cur=runCatching{Files.readSymbolicLink(exeHost.toPath()).toString()}.getOrNull()
+                if(cur!="../../claude-code-linux-arm64/claude"&&
+                    ConfinedFs.replaceSymlink(root,exeGuest,"../../claude-code-linux-arm64/claude"))
+                    done.add("claude.exe religado (relativo)")}}
         // link do claude
         if(!exists(root,"/usr/local/bin/claude")&&
-            (guestFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")?.length()?:0)>0)
-            link(File(root,"usr/local/bin/claude"),"../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe","link claude recriado")
+            (guestFile(root,exeGuest)?.length()?:0)>0&&
+            ConfinedFs.replaceSymlink(root,"/usr/local/bin/claude","../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"))
+            done.add("link claude recriado")
         return done
     }
     fun atomicValid(root:File):Boolean=exists(root,"/usr/lib/aarch64-linux-gnu/libatomic.so.1")
@@ -344,7 +356,7 @@ object TarReader {
             /* skip unico abaixo cobre caminho rejeitado e tipos nao-regulares */
             val pad=((actualSize+511)/512)*512-actualSize;if(!consumed&&actualSize>0)skipExact(din,actualSize);if(pad>0)skipExact(din,pad)
         }
-        pending.forEach{(out,target,mode)->val src=File(target);if(src.isFile&&parents(out)){remove(out);ownerAccess(out.parentFile?:root,true);runCatching{Files.createLink(out.toPath(),src.toPath())}.getOrElse{src.copyTo(out,true)};applyMode(out,mode,false)}}
+        pending.forEach{(out,target,mode)->val src=runCatching{File(target).canonicalFile}.getOrNull();val parentCanon=runCatching{out.parentFile?.canonicalFile}.getOrNull();if(src!=null&&src.isFile&&(src==root||src.path.startsWith(root.path+File.separator))&&parentCanon!=null&&(parentCanon==root||parentCanon.path.startsWith(root.path+File.separator))&&parents(out)){remove(out);ownerAccess(out.parentFile?:root,true);runCatching{Files.createLink(out.toPath(),src.toPath())}.getOrElse{src.copyTo(out,true)};applyMode(out,mode,false)}}
         dirs.asReversed().forEach{(d,m)->ownerAccess(d.parentFile?:root,true);applyMode(d,m,true)}
     }
     private fun copyExact(i:InputStream,o:OutputStream,n:Long){var left=n;val b=ByteArray(65536);while(left>0){val r=i.read(b,0,minOf(left,b.size.toLong()).toInt());if(r<0)throw EOFException();o.write(b,0,r);left-=r}}
@@ -387,5 +399,179 @@ object ToolVerify {
     fun missing(output:String,expected:List<String>):List<String> {
         val clean=CommandOutput.clean(output)
         return expected.filterNot{clean.contains(it)}
+    }
+}
+
+/**
+ * Helper central confinado (auditoria C3): TODA escrita/delete/chmod do host
+ * sobre caminho do guest passa por aqui. Regras:
+ * - caminho guest absoluto, sem controle; ".." resolvido lexicalmente e
+ *   nunca acima da raiz guest;
+ * - componente symlink do pai so e seguido se o alvo resolvido (guest-aware,
+ *   GuestFs.resolve) continuar dentro do rootfs — symlink plantado p/ fora
+ *   (ex.: /root/.config -> /data/.../shared_prefs) faz a operacao falhar;
+ * - escrita e atomica (tmp O_EXCL no mesmo diretorio confinado + rename):
+ *   rename substitui o proprio symlink final, nunca segue p/ o alvo;
+ * - delete nunca segue symlink (link = delete simples, arvore sem atravessar);
+ * - chmod so no arquivo resolvido confinado, nunca atraves de link p/ fora.
+ */
+object ConfinedFs {
+    private fun parts(guest:String):List<String>?{
+        if(!guest.startsWith("/")||guest.any{it.isISOControl()})return null
+        val out=mutableListOf<String>()
+        for(p in guest.split('/')){when{p.isEmpty()||p=="."->{};p==".."->{if(out.isEmpty())return null;out.removeAt(out.size-1)};else->out.add(p)}}
+        return out
+    }
+    private fun inside(root:File,f:File):Boolean{
+        val rc=runCatching{root.canonicalFile}.getOrNull()?:return false
+        val fc=runCatching{f.canonicalFile}.getOrNull()?:return false
+        return fc==rc||fc.path.startsWith(rc.path+File.separator)
+    }
+    /** Diretorio guest garantido (cria o que falta), ou null se algum
+     *  componente for symlink p/ fora do rootfs ou nao-diretorio. */
+    fun ensureDir(root:File,guest:String):File?{
+        val ps=parts(guest)?:return null
+        if(!root.isDirectory&&!root.mkdirs())return null
+        var host=root;var acc=""
+        for(p in ps){
+            acc+="/$p";host=File(host,p)
+            if(Files.isSymbolicLink(host.toPath())){
+                val resolved=GuestFs.resolve(root,acc)?:return null
+                if(!inside(root,resolved))return null
+                host=resolved
+            }
+            if(!host.exists()){if(!host.mkdir())return null}
+            if(!host.isDirectory)return null
+            if(!inside(root,host))return null
+        }
+        return host
+    }
+    private fun parentAndName(root:File,guest:String):Pair<File,String>?{
+        val ps=parts(guest)?:return null
+        if(ps.isEmpty())return null
+        val parentGuest="/"+ps.dropLast(1).joinToString("/")
+        val parent=ensureDir(root,parentGuest)?:return null
+        return parent to ps.last()
+    }
+    /** Escrita atomica confinada. Substitui symlink final (nao segue). */
+    fun writeAtomic(root:File,guest:String,bytes:ByteArray,executable:Boolean=false):Boolean{
+        val (parent,name)=parentAndName(root,guest)?:return false
+        return writeAtomicIn(parent,name,bytes,executable)&&inside(root,File(parent,name))
+    }
+    fun writeTextAtomic(root:File,guest:String,text:String,executable:Boolean=false)=
+        writeAtomic(root,guest,text.toByteArray(Charsets.UTF_8),executable)
+    /** Copia stream p/ destino confinado, atomico (tmp+rename). */
+    fun copyAtomic(root:File,guest:String,input:InputStream,executable:Boolean=false):Boolean{
+        val (parent,name)=parentAndName(root,guest)?:return false
+        val tmp=tmpFile(parent,name)?:return false
+        val ok=runCatching{tmp.outputStream().use{o->input.copyTo(o);o.fd.sync()};true}.getOrDefault(false)
+        if(!ok){tmp.delete();return false}
+        return publish(parent,tmp,name,executable)
+    }
+    private fun tmpFile(parent:File,name:String):File?{
+        repeat(20){
+            val tmp=File(parent,".$name.alforge-tmp-"+java.util.UUID.randomUUID().toString().take(12))
+            if(runCatching{Files.createFile(tmp.toPath())}.isSuccess)return tmp
+        }
+        return null
+    }
+    private fun writeAtomicIn(parent:File,name:String,bytes:ByteArray,executable:Boolean):Boolean{
+        val tmp=tmpFile(parent,name)?:return false
+        val ok=runCatching{tmp.outputStream().use{o->o.write(bytes);o.fd.sync()};true}.getOrDefault(false)
+        if(!ok){tmp.delete();return false}
+        return publish(parent,tmp,name,executable)
+    }
+    private fun publish(parent:File,tmp:File,name:String,executable:Boolean):Boolean{
+        // Reconfere o pai imediatamente antes do rename (janela TOCTOU):
+        // se o diretorio virou symlink p/ fora, nao publica.
+        if(Files.isSymbolicLink(parent.toPath())){tmp.delete();return false}
+        runCatching{tmp.setReadable(true,true);tmp.setWritable(true,true);tmp.setExecutable(executable,false)}
+        val dest=File(parent,name)
+        val moved=runCatching{Files.move(tmp.toPath(),dest.toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);true}
+            .getOrDefault(false)
+        if(!moved)tmp.delete()
+        return moved
+    }
+    /** Leitura confinada (resolve guest-aware; fora do rootfs = null). */
+    fun readBytes(root:File,guest:String,maxBytes:Int=1_048_576):ByteArray?{
+        if(parts(guest)==null)return null
+        val f=GuestFs.guestFile(root,guest)?:return null
+        if(!inside(root,f))return null
+        return runCatching{f.inputStream().buffered().use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);var left=maxBytes;while(left>0){val n=input.read(buf,0,minOf(left,buf.size));if(n<0)break;out.write(buf,0,n);left-=n};out.toByteArray()}}.getOrNull()
+    }
+    fun readText(root:File,guest:String,maxBytes:Int=1_048_576):String?=
+        readBytes(root,guest,maxBytes)?.toString(Charsets.UTF_8)
+    /** Delete confinado sem seguir symlink em nenhum nivel. */
+    fun delete(root:File,guest:String):Boolean{
+        val ps=parts(guest)?:return false
+        if(ps.isEmpty())return false
+        val parentGuest="/"+ps.dropLast(1).joinToString("/")
+        // Pai precisa existir confinado; nao criar diretorio p/ apagar.
+        val parent=GuestFs.resolve(root,parentGuest)?:return false
+        if(!parent.isDirectory||!inside(root,parent))return false
+        val target=File(parent,ps.last())
+        if(!Files.exists(target.toPath(),LinkOption.NOFOLLOW_LINKS))return true
+        return deleteEntry(target)
+    }
+    fun deleteEntry(file:File):Boolean{
+        val path=file.toPath()
+        if(Files.isSymbolicLink(path))return runCatching{Files.deleteIfExists(path)}.getOrDefault(false)
+        if(!Files.isDirectory(path,LinkOption.NOFOLLOW_LINKS)){
+            runCatching{file.setWritable(true,true)}
+            return runCatching{Files.deleteIfExists(path)}.getOrDefault(false)
+        }
+        runCatching{file.setWritable(true,true);file.setExecutable(true,true)}
+        val children=file.listFiles()?:return false
+        var ok=true
+        for(child in children)if(!deleteEntry(child))ok=false
+        return ok&&runCatching{Files.deleteIfExists(path)}.getOrDefault(false)
+    }
+    /** chmod confinado: resolve o alvo dentro do rootfs; link p/ fora = false. */
+    fun chmod(root:File,guest:String,readable:Boolean?=null,writable:Boolean?=null,executable:Boolean?=null):Boolean{
+        if(parts(guest)==null)return false
+        val f=GuestFs.resolve(root,guest)?:return false
+        if(!f.exists()||!inside(root,f))return false
+        var ok=true
+        if(readable!=null)ok=f.setReadable(readable,true)&&ok
+        if(writable!=null)ok=f.setWritable(writable,true)&&ok
+        if(executable!=null)ok=f.setExecutable(executable,true)&&ok
+        return ok
+    }
+    /** Substitui entrada por symlink (pai confinado; nao segue o antigo). */
+    fun replaceSymlink(root:File,guest:String,target:String):Boolean{
+        val (parent,name)=parentAndName(root,guest)?:return false
+        val link=File(parent,name)
+        if(Files.exists(link.toPath(),LinkOption.NOFOLLOW_LINKS)){
+            if(!Files.isSymbolicLink(link.toPath()))runCatching{link.setWritable(true,true)}
+            if(!deleteEntry(link))return false
+        }
+        return runCatching{Files.createSymbolicLink(link.toPath(),java.nio.file.Paths.get(target));true}.getOrDefault(false)
+    }
+    fun existsNoFollow(root:File,guest:String):Boolean{
+        val ps=parts(guest)?:return false
+        if(ps.isEmpty())return root.exists()
+        val parent=GuestFs.resolve(root,"/"+ps.dropLast(1).joinToString("/"))?:return false
+        if(!inside(root,parent))return false
+        return Files.exists(File(parent,ps.last()).toPath(),LinkOption.NOFOLLOW_LINKS)
+    }
+}
+
+/**
+ * Lock unico de manutencao (auditoria A4): Setup, Loja (instalar/remover),
+ * compilacao e escrita de assets nunca rodam ao mesmo tempo nem com sessao
+ * usando os arquivos que serao mutados. Quem nao pega o lock recebe erro
+ * nomeado em vez de corromper estado (TOCTOU symlink incluso).
+ */
+object MaintenanceLock {
+    private val busy=java.util.concurrent.atomic.AtomicReference<String?>(null)
+    fun tryAcquire(owner:String):Boolean=busy.compareAndSet(null,owner)
+    fun release(owner:String){busy.compareAndSet(owner,null)}
+    fun holder():String?=busy.get()
+    fun isFree():Boolean=busy.get()==null
+    /** Executa [block] com o lock; null se ocupado por outro dono. */
+    fun <T> withLock(owner:String,block:()->T):T?{
+        if(!tryAcquire(owner))return null
+        try{return block()}finally{release(owner)}
     }
 }

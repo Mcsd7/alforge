@@ -17,11 +17,18 @@ site/
 └── README.md
 ```
 
-## Antes de publicar (1 coisa)
+## Checklist de release (obrigatório a cada versão)
 
-Trocar o link de download: em `index.html`, procurar `data-download` e o comentário
-`TROCAR pelo link final do release` — apontar o `href="#"` para o APK no GitHub Releases
-(ex.: `https://github.com/Mcsd7/<repo>/releases/download/v2.6.1/Alforge-2.6.1.apk`).
+O botão de download aponta para a tag FIXA da versão publicada
+(`releases/download/vX.Y.Z/Alforge-X.Y.Z.apk`), nunca para `releases/latest/...`
+(com nome de arquivo da versão antiga, o link quebra quando o latest muda).
+Ao publicar uma versão nova, atualizar JUNTOS, no mesmo commit:
+
+1. `href` do botão `data-download` em `index.html` (tag + nome do APK novos);
+2. versão exibida (requisitos, card de download e rodapé);
+3. SHA-256 do APK novo na nota de download e no `README.md` da raiz;
+4. regenerar o arquivo único: `python3 brand/gerar_site_unico.py`;
+5. conferir que o link baixa o APK certo antes de anunciar.
 
 ## Como publicar no GitHub Pages
 

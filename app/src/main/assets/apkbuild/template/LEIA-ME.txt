@@ -4,3 +4,23 @@ Saida:     build/<nome-da-pasta>.apk (assinado, pronto p/ instalar)
 Estrutura: AndroidManifest.xml + src/**/*.java (+ res/, assets/, libs/*.jar)
 Troque o package no AndroidManifest.xml e a pasta em src/ pelo seu.
 Java 8 (lambda ok). Sem Gradle/Kotlin/AndroidX neste pipeline leve.
+
+ANTES DE INSTALAR UM PROJETO DE TERCEIROS
+O alforge-build mostra no log o pacote e as permissoes declaradas no
+AndroidManifest.xml (linhas "Pacote:" e "Permissoes:"). Confira antes de
+instalar: permissao que voce nao esperava (camera, microfone, contatos...)
+e sinal p/ nao instalar. Por seguranca, a compilacao recusa link simbolico
+em qualquer ponto do projeto e nome de arquivo com caractere de controle
+ou comecando com '@' — projeto baixado nao empacota arquivo de fora do
+celular dentro do APK.
+
+CHAVE DE DEBUG — NAO PUBLIQUE ASSIM
+O APK e assinado com uma chave de DEBUG local (~/.alforge/debug.keystore,
+senha padrao conhecida "android", igual p/ todo mundo). Isso e perfeito p/
+testar no seu celular e mandar p/ amigos testarem, mas qualquer pessoa
+consegue assinar um APK "igual" ao seu: NAO publique esse APK em loja
+(Google Play etc.) nem como versao oficial. P/ publicar, gere sua propria
+chave de assinatura, guarde a senha e assine o APK final com ela.
+
+O template ja vem com android:allowBackup="false" (dados do app fora do
+backup automatico). So mude se voce souber o que esta fazendo.
