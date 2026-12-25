@@ -1,0 +1,12 @@
+proot 5.1.107.105 is distributed under GNU GPL version 2.
+Copyright and complete license text are available at:
+https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+Source/package provenance: Termux packages proot 5.1.107.105.
+
+libtalloc 2.6.0 is distributed under GNU GPL version 3.
+Copyright and complete license text are available at:
+https://www.gnu.org/licenses/gpl-3.0.txt
+Source/package provenance: Termux package libtalloc 2.6.0.
+
+libandroid-shmem 0.7 copyright and license notice are available in the
+Termux libandroid-shmem 0.7 package metadata.

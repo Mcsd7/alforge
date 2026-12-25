@@ -1,0 +1,6 @@
+Projeto Android minimo do ALFORGE.
+Compilar:  alforge-build .
+Saida:     build/<nome-da-pasta>.apk (assinado, pronto p/ instalar)
+Estrutura: AndroidManifest.xml + src/**/*.java (+ res/, assets/, libs/*.jar)
+Troque o package no AndroidManifest.xml e a pasta em src/ pelo seu.
+Java 8 (lambda ok). Sem Gradle/Kotlin/AndroidX neste pipeline leve.

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" role="img" aria-label="ALFORGE">
+<rect width="108" height="108" fill="#0b0b0c"/>
+<path d="M83 25.8 85.6 30 83 34.2 80.4 30Z" fill="#ffb347"/>
+<path d="M25 23.8 27 27 25 30.2 23 27Z" fill="#ffb347"/>
+<path d="M75 16.6 76.5 19 75 21.4 73.5 19Z" fill="#ffb347"/>
+<path d="M39 42a15 14 0 0 1 30 0" fill="none" stroke="#ff7a00" stroke-width="5"/>
+<path d="M32 42h44l4 30a14 14 0 0 1-14 14H42a14 14 0 0 1-14-14Z" fill="#ff7a00"/>
+<path d="M32 42h44l-2.5 12L54 63 34.5 54Z" fill="#b84d00"/><circle cx="38" cy="48" r="1.8" fill="#ffe1c2"/><circle cx="70" cy="48" r="1.8" fill="#ffe1c2"/>
+<rect x="49" y="42" width="10" height="36" fill="#101012"/>
+<rect x="44" y="62" width="20" height="14" rx="3" fill="none" stroke="#ffe1c2" stroke-width="4"/>
+<rect x="51.5" y="66" width="5" height="6" fill="#ffe1c2"/><rect x="34" y="82" width="40" height="4" fill="#101012"/>
+</svg>

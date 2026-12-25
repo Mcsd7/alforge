@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALFORGE — IA grátis pra programar no celular</title>
+<meta name="description" content="ALFORGE: IA grátis pra programar no celular. Terminal do Claude Code com IAs gratuitas, Debian de verdade via proot, loja de ferramentas e dois terminais. Sem PC, sem root, direto no Android.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20108%20108%22%20role%3D%22img%22%20aria-label%3D%22ALFORGE%22%3E%0A%3Crect%20width%3D%22108%22%20height%3D%22108%22%20fill%3D%22%230b0b0c%22/%3E%0A%3Cpath%20d%3D%22M83%2025.8%2085.6%2030%2083%2034.2%2080.4%2030Z%22%20fill%3D%22%23ffb347%22/%3E%0A%3Cpath%20d%3D%22M25%2023.8%2027%2027%2025%2030.2%2023%2027Z%22%20fill%3D%22%23ffb347%22/%3E%0A%3Cpath%20d%3D%22M75%2016.6%2076.5%2019%2075%2021.4%2073.5%2019Z%22%20fill%3D%22%23ffb347%22/%3E%0A%3Cpath%20d%3D%22M39%2042a15%2014%200%200%201%2030%200%22%20fill%3D%22none%22%20stroke%3D%22%23ff7a00%22%20stroke-width%3D%225%22/%3E%0A%3Cpath%20d%3D%22M32%2042h44l4%2030a14%2014%200%200%201-14%2014H42a14%2014%200%200%201-14-14Z%22%20fill%3D%22%23ff7a00%22/%3E%0A%3Cpath%20d%3D%22M32%2042h44l-2.5%2012L54%2063%2034.5%2054Z%22%20fill%3D%22%23b84d00%22/%3E%3Ccircle%20cx%3D%2238%22%20cy%3D%2248%22%20r%3D%221.8%22%20fill%3D%22%23ffe1c2%22/%3E%3Ccircle%20cx%3D%2270%22%20cy%3D%2248%22%20r%3D%221.8%22%20fill%3D%22%23ffe1c2%22/%3E%0A%3Crect%20x%3D%2249%22%20y%3D%2242%22%20width%3D%2210%22%20height%3D%2236%22%20fill%3D%22%23101012%22/%3E%0A%3Crect%20x%3D%2244%22%20y%3D%2262%22%20width%3D%2220%22%20height%3D%2214%22%20rx%3D%223%22%20fill%3D%22none%22%20stroke%3D%22%23ffe1c2%22%20stroke-width%3D%224%22/%3E%0A%3Crect%20x%3D%2251.5%22%20y%3D%2266%22%20width%3D%225%22%20height%3D%226%22%20fill%3D%22%23ffe1c2%22/%3E%3Crect%20x%3D%2234%22%20y%3D%2282%22%20width%3D%2240%22%20height%3D%224%22%20fill%3D%22%23101012%22/%3E%0A%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="topo">
+  <div class="wrap topo-in">
+    <a class="marca" href="#" aria-label="ALFORGE">
+      <span class="marca-icone" aria-hidden="true"><img src="assets/alforge-logo.svg" alt="" width="36" height="36"></span>
+      <span class="marca-texto">ALFORGE<em>IA GRÁTIS NO CELULAR</em></span>
+    </a>
+    <nav class="menu" aria-label="Navegação principal">
+      <a href="#como-funciona"><i>01</i>Como funciona</a>
+      <a href="#terminais"><i>02</i>Terminais</a>
+      <a href="#loja"><i>03</i>Loja</a>
+      <a href="#provedores"><i>04</i>IAs gratuitas</a>
+      <a href="#faq"><i>05</i>Perguntas</a>
+    </nav>
+    <a class="btn btn-primario btn-topo" href="#download">Baixar o APK <span aria-hidden="true">↓</span></a>
+  </div>
+</header>
+
+<main id="conteudo">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-meta revelar">
+        <span>ALFORGE / PRODUTO 001</span>
+        <span>VERSÃO 2.6.6</span>
+        <span>ANDROID ARM64</span>
+        <span class="meta-verde">● SEM ROOT · SEM PC</span>
+        <span class="contador-meta" data-downloads hidden><b data-downloads-num>—</b> DOWNLOADS</span>
+      </div>
+
+      <div class="hero-grade">
+        <div class="hero-texto revelar">
+          <h1>Um ambiente de programação completo.<br><em>No seu celular.</em></h1>
+          <p class="hero-sub">Alforje + forja: tudo no bolso, pronto pra construir. O terminal do Claude Code rodando num Debian de verdade dentro do app, com IAs gratuitas trabalhando por trás. O agente cria, edita e executa código — no aparelho que você já tem no bolso.</p>
+          <div class="hero-acoes">
+            <a class="btn btn-primario btn-grande" href="#download">Baixar grátis <span aria-hidden="true">↓</span></a>
+            <a class="btn btn-linha btn-grande" href="#como-funciona">Ver como funciona</a>
+          </div>
+          <dl class="hero-fatos">
+            <div><dt>Debian 12</dt><dd>Linux real via proot</dd></div>
+            <div><dt>4 IAs grátis</dt><dd>Gemini · Groq · NVIDIA · Qwen</dd></div>
+            <div><dt>2 terminais</dt><dd>Agente + Manual zsh</dd></div>
+          </dl>
+        </div>
+
+        <figure class="hero-fone revelar">
+          <div class="fone">
+            <div class="fone-tela fone-video">
+              <video src="assets/agente.mp4" poster="assets/video-poster.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Demonstração da interface do ALFORGE: o agente cria e executa um jogo em Python"></video>
+            </div>
+          </div>
+          <figcaption>FIG. 01 — AGENTE CRIANDO CÓDIGO · RENDERIZAÇÃO FIEL DA INTERFACE</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAIXA -->
+  <section class="faixa" aria-label="Resumo">
+    <div class="wrap faixa-in">
+      <span class="faixa-marca" aria-hidden="true">+</span>
+      <p>Sem Termux. Sem Andronix. Sem conta paga. <strong>Instala, cola uma chave gratuita e pede.</strong></p>
+      <span class="faixa-marca" aria-hidden="true">+</span>
+    </div>
+  </section>
+
+  <!-- 01 COMO FUNCIONA -->
+  <section id="como-funciona" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">01</span>
+        <div>
+          <p class="rotulo">Como funciona</p>
+          <h2>Três passos até o agente programar por você</h2>
+        </div>
+      </header>
+
+      <div class="passos">
+        <article class="passo revelar">
+          <span class="passo-num">/01</span>
+          <h3>Instale o app</h3>
+          <p>Na primeira abertura, o ALFORGE baixa e monta o ambiente sozinho: Debian, Node, Python, Git, zsh e o Claude Code — com progresso real, download retomável e verificação de integridade.</p>
+        </article>
+        <article class="passo revelar">
+          <span class="passo-num">/02</span>
+          <h3>Cole uma chave gratuita</h3>
+          <p>Escolha um provedor, cole sua chave e toque no modelo pronto. Sem digitar endereço, sem configurar arquivo. A chave fica cifrada no aparelho e nunca sai dele.</p>
+        </article>
+        <article class="passo revelar">
+          <span class="passo-num">/03</span>
+          <h3>Peça ao agente</h3>
+          <p>Descreva o que quer em português. O agente escreve o código, cria os arquivos, executa e corrige os próprios erros — direto no terminal, na sua frente.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 TERMINAIS -->
+  <section id="terminais" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">02</span>
+        <div>
+          <p class="rotulo">Dois terminais</p>
+          <h2>O agente trabalha. Você comanda.</h2>
+          <p class="secao-sub">Duas sessões vivas ao mesmo tempo, no mesmo Linux. Alterne com um toque sem fechar nenhuma das duas.</p>
+        </div>
+      </header>
+
+      <div class="dupla">
+        <article class="painel revelar">
+          <div class="painel-cab">
+            <span class="tag tag-laranja">Agente</span>
+            <span class="painel-ref">TERM—A</span>
+          </div>
+          <h3>Claude Code com IA gratuita atrás</h3>
+          <p>A interface oficial do Claude Code, com Gemini, Groq, NVIDIA ou Qwen respondendo por trás através de um gateway local que traduz as chamadas e protege sua chave.</p>
+          <ul class="lista">
+            <li>Cria, edita e executa arquivos sozinho</li>
+            <li>Atalhos de um toque: continuar, corrigir erro, executar, testar</li>
+            <li>Rotação automática de modelos quando a cota aperta</li>
+          </ul>
+          <div class="mini-term" aria-hidden="true">
+            <p><span class="t-verde">❯</span> cria um app de tarefas em python e executa</p>
+            <p class="t-cinza">● Write(tarefas.py)</p>
+            <p class="t-cinza">● Bash(python3 tarefas.py)</p>
+            <p><span class="t-verde">✓</span> App criado e rodando.</p>
+          </div>
+        </article>
+
+        <article class="painel revelar">
+          <div class="painel-cab">
+            <span class="tag tag-verde">Manual</span>
+            <span class="painel-ref">TERM—B</span>
+          </div>
+          <h3>zsh estilizado, Linux de verdade</h3>
+          <p>Um Debian 12 completo via proot, sem root. Prompt colorido com pasta e branch do Git, histórico, autocomplete e as utilidades do dia a dia já instaladas.</p>
+          <ul class="lista">
+            <li>neofetch, htop, tree, curl, wget, man e mais</li>
+            <li>IDE leve micro com cores de sintaxe e Ctrl+S</li>
+            <li>Python, Node, Git e zsh prontos desde a instalação</li>
+          </ul>
+          <div class="mini-term" aria-hidden="true">
+            <p><span class="t-laranja">alforge</span> <span class="t-aco">~/workspace</span> <span class="t-cinza">git:(main)</span> <span class="t-verde">❯</span> neofetch</p>
+            <p class="t-cinza">OS: Debian GNU/Linux 12 (bookworm) aarch64</p>
+            <p class="t-cinza">Shell: zsh 5.9 · Terminal: ALFORGE</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+
+  <!-- TELAS -->
+  <section id="telas" class="secao secao-alt">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">02</span>
+        <div>
+          <p class="rotulo">Telas do app</p>
+          <h2>É assim por dentro</h2>
+          <p class="secao-sub">Agente, terminal manual com neofetch, loja de ferramentas e arquivos — renderizações fiéis da interface real do ALFORGE.</p>
+        </div>
+      </header>
+      <div class="telas">
+        <figure class="tela revelar"><img src="assets/prints/agente.jpg" alt="Terminal do agente criando um jogo em Python" loading="lazy" width="540" height="1170"><figcaption>TERM—A · AGENTE</figcaption></figure>
+        <figure class="tela revelar"><img src="assets/prints/manual.jpg" alt="Terminal manual zsh rodando neofetch no Debian" loading="lazy" width="540" height="1170"><figcaption>TERM—B · MANUAL + NEOFETCH</figcaption></figure>
+        <figure class="tela revelar"><img src="assets/prints/loja.jpg" alt="Loja de ferramentas com pesos e botão instalar" loading="lazy" width="540" height="1170"><figcaption>LOJA DE FERRAMENTAS</figcaption></figure>
+        <figure class="tela revelar"><img src="assets/prints/arquivos.jpg" alt="Arquivos do Linux estilo gerenciador Android" loading="lazy" width="540" height="1170"><figcaption>ARQUIVOS</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 LOJA + ARQUIVOS -->
+  <section id="loja" class="secao secao-alt">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">03</span>
+        <div>
+          <p class="rotulo">Loja de ferramentas</p>
+          <h2>Só baixa o que você usa</h2>
+          <p class="secao-sub">Nada de inchar o celular. Cada ferramenta mostra o peso antes, instala com um toque e sai quando você quiser. Tudo gratuito, de fontes oficiais, com integridade verificada.</p>
+        </div>
+      </header>
+
+      <div class="tabela revelar" role="list" aria-label="Ferramentas da loja">
+        <div class="tabela-cab" aria-hidden="true"><span>Ferramenta</span><span>Uso</span><span>Peso</span></div>
+        <div class="linha" role="listitem"><h3>JDK 21</h3><p>Java para Android e Gradle</p><span class="peso">206 MB</span></div>
+        <div class="linha" role="listitem"><h3>Gradle</h3><p>Build de projetos e APKs</p><span class="peso">137 MB</span></div>
+        <div class="linha" role="listitem"><h3>apktool</h3><p>Desmontar e remontar APK</p><span class="peso">26 MB</span></div>
+        <div class="linha" role="listitem"><h3>Go</h3><p>Linguagem do Google, binários rápidos</p><span class="peso">67 MB</span></div>
+        <div class="linha" role="listitem"><h3>GCC / G++</h3><p>C e C++ com make</p><span class="peso">57 MB</span></div>
+        <div class="linha" role="listitem"><h3>PHP · Ruby</h3><p>Web e scripts</p><span class="peso">~11 MB</span></div>
+      </div>
+      <p class="nota revelar">Python, Node, Git, zsh, micro e neofetch já vêm no núcleo. Gradle e apktool pedem o JDK primeiro — o app avisa.</p>
+
+      <div class="arquivos revelar">
+        <div class="arquivos-texto">
+          <p class="rotulo">Arquivos</p>
+          <h3>Igual ao armazenamento do Android</h3>
+          <p>Navegue pelas pastas do Linux, veja tudo que o agente criou com tamanho e data, abra uma pasta direto no terminal ou mande um arquivo para o agente analisar com um toque.</p>
+        </div>
+        <div class="arquivos-lista" aria-hidden="true">
+          <div class="arq"><span class="arq-icone pasta"></span><div><strong>workspace</strong><small>pasta</small></div><span class="arq-seta">›</span></div>
+          <div class="arq"><span class="arq-icone codigo"></span><div><strong>tarefas.py</strong><small>2,4 KB · hoje</small></div></div>
+          <div class="arq"><span class="arq-icone codigo"></span><div><strong>app.js</strong><small>8,1 KB · hoje</small></div></div>
+          <div class="arq"><span class="arq-icone apk"></span><div><strong>meu-app.apk</strong><small>1,1 MB · ontem</small></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 PROVEDORES -->
+  <section id="provedores" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">04</span>
+        <div>
+          <p class="rotulo">IAs gratuitas</p>
+          <h2>Quatro provedores. Você escolhe.</h2>
+          <p class="secao-sub">Modelos prontos para tocar e usar, sem digitar nome nenhum. Quando um atinge o limite, o app tenta o próximo sozinho.</p>
+        </div>
+      </header>
+
+      <div class="provedores">
+        <article class="prov revelar">
+          <span class="prov-num">P—01</span>
+          <h3>Gemini</h3><p class="prov-modelo">3.1 Flash-Lite</p>
+          <p>Cota gratuita generosa do Google, ótima para o dia a dia do agente.</p>
+        </article>
+        <article class="prov revelar">
+          <span class="prov-num">P—02</span>
+          <h3>Groq</h3><p class="prov-modelo">GPT-OSS 120B</p>
+          <p>Respostas muito rápidas com um modelo aberto de 120 bilhões de parâmetros.</p>
+        </article>
+        <article class="prov revelar">
+          <span class="prov-num">P—03</span>
+          <h3>NVIDIA NIM</h3><p class="prov-modelo">Llama · DeepSeek · Qwen Coder</p>
+          <p>Modelos fortes de código na infraestrutura da NVIDIA.</p>
+        </article>
+        <article class="prov destaque revelar">
+          <span class="prov-num">P—04</span>
+          <span class="tag tag-laranja">Sem censura</span>
+          <h3>Inferway · Qwen</h3><p class="prov-modelo">Qwen4 35B Uncensored</p>
+          <p>Modelo sem censura com cota gratuita diária. O Qwen3.8 também está na lista, rotulado como pago — a rotação automática nunca cai nele.</p>
+        </article>
+      </div>
+      <p class="nota revelar">As cotas gratuitas são dos provedores e podem mudar a qualquer momento. O ALFORGE não cobra nada e não vende tokens.</p>
+    </div>
+  </section>
+
+  <!-- 05 REQUISITOS + DOWNLOAD -->
+  <section id="download" class="secao secao-alt">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">05</span>
+        <div>
+          <p class="rotulo">Download</p>
+          <h2>Feito para celular fraco</h2>
+          <p class="secao-sub">Desenvolvido e testado num Galaxy A07 de 4 GB de RAM. Se roda nele, roda no seu.</p>
+        </div>
+      </header>
+
+      <div class="download-grade">
+        <dl class="req revelar">
+          <div><dt>Android</dt><dd>8.0 ou superior, ARM64</dd></div>
+          <div><dt>Root</dt><dd>Não precisa</dd></div>
+          <div><dt>Espaço livre</dt><dd>≈ 2,5 GB</dd></div>
+          <div><dt>Internet</dt><dd>Só na instalação e nas chamadas de IA</dd></div>
+          <div><dt>Conta paga</dt><dd>Não precisa</dd></div>
+          <div><dt>Versão</dt><dd>2.6.6 · APK direto</dd></div>
+        </dl>
+
+        <div class="baixar revelar">
+          <div class="baixar-cab">
+            <h3>ALFORGE</h3>
+            <span class="baixar-versao">v2.6.6</span>
+          </div>
+          <p class="baixar-sub">Android ARM64 · instalação direta, sem Play Store</p>
+          <div class="contador" data-downloads hidden aria-live="polite">
+            <span class="contador-num" data-downloads-num>—</span>
+            <span class="contador-rotulo">downloads do APK<small>contagem ao vivo · GitHub Releases</small></span>
+          </div>
+          <a class="btn btn-primario btn-grande btn-bloco" href="https://github.com/Mcsd7/alforge/releases/latest/download/Alforge-2.6.6.apk" data-download>Baixar o APK <span aria-hidden="true">↓</span></a>
+          <p class="baixar-nota">O Android vai pedir permissão para instalar fora da loja. Suas chaves ficam cifradas no aparelho.</p>
+          <ol class="baixar-passos">
+            <li><span>1</span>Baixe e instale o APK</li>
+            <li><span>2</span>Abra e deixe o ambiente montar</li>
+            <li><span>3</span>Cole uma chave gratuita e peça ao agente</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 FAQ -->
+  <section id="faq" class="secao">
+    <div class="wrap faq-wrap">
+      <header class="cab revelar">
+        <span class="cab-num">06</span>
+        <div>
+          <p class="rotulo">Perguntas frequentes</p>
+          <h2>Sem letra miúda</h2>
+        </div>
+      </header>
+
+      <details class="revelar">
+        <summary>É grátis mesmo?</summary>
+        <p>O app é gratuito e os provedores têm cotas gratuitas diárias. Quando a cota de um modelo acaba, o app tenta outro modelo ou provedor. Nenhuma cobrança é feita pelo ALFORGE — e a rotação automática nunca usa modelo pago.</p>
+      </details>
+      <details class="revelar">
+        <summary>Preciso de PC ou de root?</summary>
+        <p>Não. O Linux roda dentro do próprio app via proot, sem root, sem Termux e sem nenhum outro aplicativo. Só o celular e internet.</p>
+      </details>
+      <details class="revelar">
+        <summary>Minha chave de API fica segura?</summary>
+        <p>Fica cifrada no aparelho com a chave do Android Keystore, mascarada na tela e fora de qualquer registro. O agente não tem acesso a ela: quem conversa com o provedor é um gateway local isolado.</p>
+      </details>
+      <details class="revelar">
+        <summary>É um produto oficial da Anthropic ou do Google?</summary>
+        <p>Não. O ALFORGE é um projeto independente do canal Offensive Technology. Ele usa a interface do Claude Code com um gateway local para provedores gratuitos — um caminho que a Anthropic não suporta oficialmente e que pode parar de funcionar em atualizações futuras. A gente prefere te contar isso antes, não depois.</p>
+      </details>
+      <details class="revelar">
+        <summary>O Qwen sem censura é grátis?</summary>
+        <p>O Qwen4 35B Uncensored da Inferway tem cota gratuita diária para contas gratuitas. O Qwen3.8 é pago e aparece rotulado assim no app. Cotas de provedores podem mudar sem aviso.</p>
+      </details>
+      <details class="revelar">
+        <summary>Funciona em celular fraco?</summary>
+        <p>Foi feito para isso: interface leve, ambiente sob demanda e ferramentas que só baixam quando você pede. O aparelho de teste é um Galaxy A07 com 4 GB de RAM.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- CTA FINAL -->
+  <section class="cta">
+    <div class="wrap revelar">
+      <p class="rotulo">ALFORGE / COMECE AGORA</p>
+      <h2>Seu próximo projeto<br>pode nascer no bolso.</h2>
+      <p class="cta-sub">Instale, cole uma chave gratuita e peça a primeira coisa ao agente.</p>
+      <a class="btn btn-primario btn-grande" href="#download">Baixar o ALFORGE <span aria-hidden="true">↓</span></a>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="wrap">
+    <div class="rodape-grade">
+      <div>
+        <p class="marca-rodape"><img src="assets/alforge-logo.svg" alt="" width="44" height="44"><span class="marca-texto">ALFORGE<em>IA GRÁTIS NO CELULAR</em></span></p>
+        <p class="rodape-sub">Um projeto do canal <strong>Offensive Technology</strong> — IA gratuita no celular, sem PC.</p>
+      </div>
+      <nav aria-label="Rodapé">
+        <a href="#como-funciona">01 — Como funciona</a>
+        <a href="#loja">03 — Loja</a>
+        <a href="#provedores">04 — IAs gratuitas</a>
+        <a href="#faq">06 — Perguntas</a>
+        <a href="#download">05 — Download</a>
+      </nav>
+      <div class="rodape-spec">
+        <span>VERSÃO 2.6.6</span>
+        <span>DEBIAN 12 / PROOT</span>
+        <span>ANDROID ARM64</span>
+        <span>CÓDIGO ABERTO · GPL-3.0</span>
+      </div>
+    </div>
+    <p class="rodape-legal">© 2026 Marcos Dantas Leandro / Offensive Technology · Código aberto sob <a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noopener">GPL-3.0</a>. Projeto independente, sem afiliação com Anthropic, Google, Groq, NVIDIA ou Inferway. Marcas pertencem aos seus donos. Cotas gratuitas dos provedores podem mudar.</p>
+  </div>
+</footer>
+
+<a class="btn btn-primario download-fixo" href="#download">Baixar o APK ↓</a>
+
+<script src="assets/app.js" defer></script>
+</body>
+</html>

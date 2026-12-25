@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OFFTEC Claude Terminal — Ambiente de programação completo no seu celular</title>
+<meta name="description" content="Terminal do Claude Code com IAs gratuitas, Debian de verdade via proot, loja de ferramentas e dois terminais. Sem PC, sem root, direto no Android.">
+<meta name="theme-color" content="#0b0b0c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0b0c'/%3E%3Cpath d='M16 20l16 12-16 12' stroke='%23ff6a00' stroke-width='7' fill='none'/%3E%3Crect x='38' y='40' width='14' height='6' fill='%2334d399'/%3E%3C/svg%3E">
+<style>
+/* OFFTEC Claude Terminal — 70% Industrial Premium / 30% Swiss Editorial */
+:root{
+  --preto:#0b0b0c; --grafite:#121214; --grafite2:#17181a; --grafite3:#1e1f22;
+  --aco:#2a2b2e; --aco-claro:#3a3b3f;
+  --texto:#f2f1ed; --texto2:#b9b8b2; --texto3:#83827c;
+  --laranja:#ff6a00; --laranja-claro:#ff8a33;
+  --verde:#34d399;
+  --display:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --fonte:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --mono:ui-monospace,'SF Mono',Consolas,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--preto);color:var(--texto);font-family:var(--fonte);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+::selection{background:var(--laranja);color:#160a02}
+.wrap{max-width:1200px;margin:0 auto;padding:0 28px}
+.skip{position:absolute;left:-9999px;top:0;background:var(--laranja);color:#160a02;padding:10px 18px;font-weight:700;z-index:99}
+.skip:focus{left:0}
+:focus-visible{outline:2px solid var(--laranja);outline-offset:3px}
+
+/* ---------- topo ---------- */
+.topo{position:sticky;top:0;z-index:50;background:rgba(11,11,12,.94);border-bottom:1px solid var(--aco)}
+.topo-in{display:flex;align-items:center;gap:36px;height:64px}
+.marca{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--texto)}
+.marca-icone{width:36px;height:36px;background:var(--grafite3);border:1px solid var(--aco-claro);display:grid;place-items:center;flex:none}
+.marca-icone svg{width:23px;height:23px}
+.marca-texto{font-family:var(--display);font-weight:900;letter-spacing:.05em;font-size:1.02rem;line-height:1.05}
+.marca-texto em{display:block;font-style:normal;font-size:.55rem;font-weight:700;letter-spacing:.34em;color:var(--laranja)}
+.menu{display:flex;gap:30px;margin-left:auto}
+.menu a{color:var(--texto2);text-decoration:none;font-size:.88rem;font-weight:500;transition:color .18s}
+.menu a i{font-family:var(--mono);font-style:normal;font-size:.68rem;color:var(--laranja);margin-right:6px}
+.menu a:hover{color:var(--texto)}
+
+/* ---------- botões: retos, industriais ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;font-family:var(--display);font-weight:800;letter-spacing:.02em;border:1px solid transparent;transition:background .18s,color .18s,border-color .18s;white-space:nowrap}
+.btn-primario{background:var(--laranja);color:#1a0d02}
+.btn-primario:hover{background:var(--laranja-claro)}
+.btn-linha{color:var(--texto);border-color:var(--aco-claro);background:transparent}
+.btn-linha:hover{border-color:var(--texto2);background:var(--grafite2)}
+.btn-grande{padding:16px 32px;font-size:.98rem}
+.btn-topo{padding:10px 20px;font-size:.86rem}
+.btn-bloco{width:100%}
+.download-fixo{display:none}
+
+/* ---------- hero editorial ---------- */
+.hero{border-bottom:1px solid var(--aco);background:
+  linear-gradient(var(--grafite) 1px,transparent 1px) 0 0/100% 72px,
+  var(--preto)}
+.hero .wrap{padding-top:0}
+.hero-meta{display:flex;flex-wrap:wrap;gap:12px 36px;padding:18px 0;border-bottom:1px solid var(--aco);font-family:var(--mono);font-size:.7rem;letter-spacing:.18em;color:var(--texto3)}
+.meta-verde{color:var(--verde)}
+.hero-grade{display:grid;grid-template-columns:1.12fr .88fr;gap:72px;align-items:center;padding:72px 0 84px}
+h1{font-family:var(--display);font-size:clamp(2.6rem,5.6vw,4.4rem);line-height:1.0;font-weight:900;letter-spacing:-.028em;text-transform:none}
+h1 em{font-style:normal;color:var(--laranja)}
+.hero-sub{font-size:1.14rem;color:var(--texto2);max-width:33rem;margin-top:26px}
+.hero-acoes{display:flex;gap:14px;flex-wrap:wrap;margin:38px 0 52px}
+.hero-fatos{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--texto)}
+.hero-fatos div{padding:18px 18px 0 0}
+.hero-fatos div+div{border-left:1px solid var(--aco);padding-left:20px}
+.hero-fatos dt{font-family:var(--display);font-weight:800;font-size:1rem;letter-spacing:-.01em}
+.hero-fatos dd{font-size:.8rem;color:var(--texto3);margin-top:2px}
+
+/* celular: peça industrial, sem brilho */
+.hero-fone{justify-self:center;width:min(340px,88vw)}
+.fone{position:relative;background:#050506;border:1px solid var(--aco-claro);padding:10px;box-shadow:24px 24px 0 rgba(255,106,0,.14)}
+.fone::before{content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);width:84px;height:20px;background:#050506;z-index:3}
+.fone-tela{background:#0c0c0d;overflow:hidden;padding:42px 16px 16px;min-height:560px;display:flex;flex-direction:column}
+.hero-fone figcaption{font-family:var(--mono);font-size:.66rem;letter-spacing:.2em;color:var(--texto3);margin-top:18px}
+.app-topo{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.app-nome{font-family:var(--display);font-weight:900;letter-spacing:.06em}
+.app-status{font-family:var(--mono);font-size:.62rem;color:var(--verde);border:1px solid rgba(52,211,153,.4);padding:4px 8px}
+.app-abas{display:flex;border:1px solid var(--aco);margin-bottom:14px}
+.app-abas .aba{flex:1;text-align:center;font-size:.8rem;font-weight:600;color:var(--texto2);padding:8px}
+.app-abas .aba.ativa{background:var(--laranja);color:#1a0d02}
+.term{flex:1;font-family:var(--mono);font-size:.74rem;line-height:1.75;color:#e8e8e4;white-space:pre-wrap;word-break:break-word}
+.term .cursor{display:inline-block;width:8px;height:15px;background:var(--laranja);vertical-align:-2px;animation:pisca 1s steps(1) infinite}
+@keyframes pisca{50%{opacity:0}}
+.t-laranja{color:var(--laranja-claro)} .t-verde{color:var(--verde)} .t-cinza{color:#8f8f8a} .t-aco{color:#9db4c8} .t-branco{color:#fff;font-weight:700}
+.app-atalhos{display:flex;gap:8px;margin-top:14px;overflow:hidden}
+.app-atalhos span{font-size:.68rem;font-weight:600;color:var(--texto2);border:1px solid var(--aco-claro);padding:6px 11px;white-space:nowrap}
+
+/* ---------- faixa ---------- */
+.faixa{border-bottom:1px solid var(--aco);background:var(--grafite)}
+.faixa-in{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:20px 28px;color:var(--texto2);font-size:1rem}
+.faixa strong{color:var(--texto)}
+.faixa-marca{font-family:var(--mono);color:var(--laranja);font-size:1.1rem}
+
+/* ---------- seções: grade editorial numerada ---------- */
+.secao{padding:96px 0;border-bottom:1px solid var(--aco)}
+.cab{display:grid;grid-template-columns:110px 1fr;gap:36px;align-items:start;margin-bottom:60px}
+.cab-num{font-family:var(--display);font-size:3.4rem;font-weight:900;line-height:.9;color:transparent;-webkit-text-stroke:1.5px var(--aco-claro);letter-spacing:-.02em}
+.rotulo{font-family:var(--mono);text-transform:uppercase;letter-spacing:.3em;font-size:.7rem;font-weight:700;color:var(--laranja);margin-bottom:14px}
+h2{font-family:var(--display);font-size:clamp(1.95rem,3.8vw,2.85rem);font-weight:850;letter-spacing:-.024em;line-height:1.08;max-width:46rem}
+.secao-sub{color:var(--texto2);font-size:1.06rem;max-width:40rem;margin-top:16px}
+.nota{color:var(--texto3);font-size:.9rem;margin-top:24px;border-left:2px solid var(--laranja);padding-left:16px;max-width:46rem}
+
+/* passos: colunas com régua, sem card */
+.passos{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--aco)}
+.passo{padding:34px 32px 8px 0}
+.passo+.passo{border-left:1px solid var(--aco);padding-left:32px}
+.passo-num{font-family:var(--mono);font-size:.85rem;font-weight:700;color:var(--laranja);letter-spacing:.1em}
+.passo h3{font-family:var(--display);font-size:1.3rem;letter-spacing:-.015em;margin:18px 0 10px}
+.passo p{color:var(--texto2);font-size:.97rem}
+
+/* painéis terminais */
+.dupla{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--aco)}
+.painel{padding:38px 36px;background:var(--grafite)}
+.painel+.painel{border-left:1px solid var(--aco)}
+.painel-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px}
+.painel-ref{font-family:var(--mono);font-size:.68rem;letter-spacing:.2em;color:var(--texto3)}
+.painel h3{font-family:var(--display);font-size:1.45rem;letter-spacing:-.018em;margin-bottom:12px}
+.painel>p{color:var(--texto2)}
+.tag{display:inline-block;font-family:var(--mono);font-size:.66rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;padding:5px 10px;border:1px solid}
+.tag-laranja{color:var(--laranja-claro);border-color:rgba(255,106,0,.55)}
+.tag-verde{color:var(--verde);border-color:rgba(52,211,153,.45)}
+.lista{list-style:none;margin:22px 0 26px;border-top:1px solid var(--aco)}
+.lista li{padding:11px 0 11px 24px;position:relative;color:var(--texto2);font-size:.95rem;border-bottom:1px solid var(--aco)}
+.lista li::before{content:"—";position:absolute;left:0;color:var(--laranja);font-weight:700}
+.mini-term{background:#070708;border:1px solid var(--aco);border-left:3px solid var(--laranja);padding:18px 20px;font-family:var(--mono);font-size:.8rem;line-height:1.9;overflow-x:auto;white-space:nowrap}
+
+/* loja: tabela técnica */
+.tabela{border-top:2px solid var(--texto)}
+.tabela-cab,.linha{display:grid;grid-template-columns:1fr 1.4fr auto;gap:28px;align-items:baseline;padding:18px 4px;border-bottom:1px solid var(--aco)}
+.tabela-cab{font-family:var(--mono);font-size:.66rem;letter-spacing:.24em;text-transform:uppercase;color:var(--texto3);padding:12px 4px}
+.linha{transition:background .18s}
+.linha:hover{background:var(--grafite)}
+.linha h3{font-family:var(--display);font-size:1.12rem;letter-spacing:-.01em}
+.linha p{color:var(--texto3);font-size:.92rem}
+.peso{font-family:var(--mono);font-size:.8rem;font-weight:700;color:var(--laranja-claro);text-align:right;min-width:76px}
+
+.arquivos{display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center;margin-top:80px}
+.arquivos h3{font-family:var(--display);font-size:1.7rem;letter-spacing:-.02em;margin-bottom:14px}
+.arquivos-texto p:last-child{color:var(--texto2)}
+.arquivos-lista{border:1px solid var(--aco)}
+.arq{display:flex;align-items:center;gap:14px;padding:15px 18px;background:var(--grafite)}
+.arq+.arq{border-top:1px solid var(--aco)}
+.arq strong{display:block;font-size:.95rem;line-height:1.3}
+.arq small{color:var(--texto3);font-size:.8rem;font-family:var(--mono)}
+.arq-seta{margin-left:auto;color:var(--texto3);font-size:1.3rem}
+.arq-icone{width:36px;height:36px;flex:none;border:1px solid;position:relative}
+.arq-icone.pasta{border-color:rgba(255,176,32,.5)}
+.arq-icone.pasta::after{content:"";position:absolute;inset:13px 7px 8px;background:#ffb020}
+.arq-icone.codigo{border-color:rgba(52,211,153,.45)}
+.arq-icone.codigo::after{content:"</>";position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);font-size:.62rem;font-weight:700;color:var(--verde)}
+.arq-icone.apk{border-color:rgba(255,106,0,.55)}
+.arq-icone.apk::after{content:"APK";position:absolute;inset:0;display:grid;place-items:center;font-family:var(--mono);font-size:.58rem;font-weight:700;color:var(--laranja-claro)}
+
+/* provedores: grade com divisores */
+.provedores{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--aco)}
+.prov{padding:30px 26px;background:var(--grafite);position:relative}
+.prov+.prov{border-left:1px solid var(--aco)}
+.prov.destaque{background:var(--grafite3);box-shadow:inset 0 3px 0 var(--laranja)}
+.prov-num{display:block;font-family:var(--mono);font-size:.66rem;letter-spacing:.22em;color:var(--texto3);margin-bottom:26px}
+.prov .tag{margin-bottom:14px}
+.prov h3{font-family:var(--display);font-size:1.22rem;letter-spacing:-.015em}
+.prov-modelo{font-family:var(--mono);font-size:.76rem;color:var(--verde);margin:4px 0 14px}
+.prov p:last-child{color:var(--texto2);font-size:.93rem}
+
+/* download */
+.download-grade{display:grid;grid-template-columns:1.05fr .95fr;gap:72px;align-items:start}
+.req{border-top:2px solid var(--texto)}
+.req div{display:flex;justify-content:space-between;gap:28px;padding:17px 2px;border-bottom:1px solid var(--aco)}
+.req dt{color:var(--texto3);font-family:var(--mono);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;padding-top:2px}
+.req dd{text-align:right;font-weight:600}
+.baixar{border:1px solid var(--aco-claro);background:var(--grafite);padding:36px 34px;box-shadow:18px 18px 0 rgba(255,106,0,.12)}
+.baixar-cab{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--aco);padding-bottom:18px;margin-bottom:18px}
+.baixar h3{font-family:var(--display);font-size:1.32rem;letter-spacing:-.015em}
+.baixar-versao{font-family:var(--mono);font-weight:700;color:var(--laranja)}
+.baixar-sub{color:var(--texto3);font-size:.9rem;margin-bottom:24px}
+.baixar-nota{color:var(--texto3);font-size:.86rem;margin-top:16px}
+.baixar-passos{list-style:none;margin-top:24px;border-top:1px solid var(--aco)}
+.baixar-passos li{display:flex;gap:14px;align-items:baseline;padding:12px 0;border-bottom:1px solid var(--aco);color:var(--texto2);font-size:.94rem}
+.baixar-passos span{font-family:var(--mono);font-weight:700;color:var(--laranja)}
+
+/* faq */
+.faq-wrap .cab{margin-bottom:48px}
+details{border-bottom:1px solid var(--aco)}
+details:first-of-type{border-top:2px solid var(--texto)}
+summary{cursor:pointer;list-style:none;padding:24px 44px 24px 2px;font-family:var(--display);font-size:1.08rem;font-weight:700;letter-spacing:-.01em;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:8px;top:50%;transform:translateY(-50%);font-family:var(--mono);font-size:1.4rem;font-weight:400;color:var(--laranja);transition:transform .22s}
+details[open] summary::after{transform:translateY(-50%) rotate(45deg)}
+details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
+
+/* cta + rodapé */
+.cta{padding:110px 0;border-bottom:1px solid var(--aco)}
+.cta h2{font-size:clamp(2.3rem,5vw,3.9rem);line-height:1.02}
+.cta-sub{color:var(--texto2);margin:22px 0 38px;font-size:1.08rem}
+.rodape{background:var(--grafite);padding:64px 0 44px}
+.rodape-grade{display:grid;grid-template-columns:1.5fr 1fr auto;gap:48px}
+.rodape-sub{color:var(--texto3);margin-top:16px;max-width:24rem;font-size:.94rem}
+.rodape nav{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.rodape nav a{color:var(--texto2);text-decoration:none;font-size:.92rem;font-family:var(--mono)}
+.rodape nav a:hover{color:var(--laranja-claro)}
+.rodape-spec{display:flex;flex-direction:column;gap:10px;font-family:var(--mono);font-size:.68rem;letter-spacing:.2em;color:var(--texto3);text-align:right}
+.rodape-legal{color:var(--texto3);font-size:.82rem;border-top:1px solid var(--aco);padding-top:24px;margin-top:48px}
+
+/* revelar ao rolar: discreto */
+.revelar{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}
+.revelar.visivel{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .revelar{opacity:1;transform:none;transition:none}
+  .term .cursor{animation:none}
+}
+
+/* responsivo */
+@media (max-width:1020px){
+  .menu{display:none}
+  .provedores{grid-template-columns:1fr 1fr}
+  .prov:nth-child(3){border-left:none;border-top:1px solid var(--aco)}
+  .prov:nth-child(4){border-top:1px solid var(--aco)}
+}
+@media (max-width:860px){
+  .hero-grade{grid-template-columns:1fr;gap:60px;padding:52px 0 64px}
+  .hero-fone{justify-self:start}
+  .passos{grid-template-columns:1fr}
+  .passo{padding:28px 0 4px}
+  .passo+.passo{border-left:none;border-top:1px solid var(--aco);padding-left:0}
+  .dupla{grid-template-columns:1fr}
+  .painel+.painel{border-left:none;border-top:1px solid var(--aco)}
+  .arquivos{grid-template-columns:1fr;gap:36px}
+  .download-grade{grid-template-columns:1fr;gap:48px}
+  .rodape-grade{grid-template-columns:1fr 1fr}
+  .rodape-spec{text-align:left}
+}
+@media (max-width:640px){
+  .wrap{padding:0 20px}
+  .secao{padding:68px 0}
+  .cab{grid-template-columns:64px 1fr;gap:20px;margin-bottom:44px}
+  .cab-num{font-size:2.2rem}
+  .hero-meta{gap:8px 20px}
+  .hero-fatos{grid-template-columns:1fr 1fr 1fr}
+  .hero-fatos div{padding-right:12px}
+  .hero-fatos div+div{padding-left:12px}
+  .hero-fatos dt{font-size:.9rem}
+  .hero-fatos dd{font-size:.72rem}
+  .hero-acoes .btn{flex:1}
+  .tabela-cab{display:none}
+  .linha{grid-template-columns:1fr auto;gap:6px 20px}
+  .linha p{grid-column:1}
+  .linha .peso{grid-row:1/3}
+  .provedores{grid-template-columns:1fr}
+  .prov+.prov{border-left:none;border-top:1px solid var(--aco)}
+  .painel{padding:30px 24px}
+  .baixar{padding:28px 24px;box-shadow:10px 10px 0 rgba(255,106,0,.12)}
+  .fone{box-shadow:14px 14px 0 rgba(255,106,0,.14)}
+  .fone-tela{min-height:520px}
+  .rodape-grade{grid-template-columns:1fr}
+  body{padding-bottom:64px}
+  .download-fixo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;height:56px;font-size:.95rem;border-top:1px solid var(--laranja-claro)}
+}
+
+</style>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="topo">
+  <div class="wrap topo-in">
+    <a class="marca" href="#" aria-label="OFFTEC Claude Terminal">
+      <span class="marca-icone" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M16 20l16 12-16 12" stroke="#ff6a00" stroke-width="7" fill="none"/><rect x="38" y="40" width="14" height="6" fill="#34d399"/></svg></span>
+      <span class="marca-texto">OFFTEC<em>CLAUDE TERMINAL</em></span>
+    </a>
+    <nav class="menu" aria-label="Navegação principal">
+      <a href="#como-funciona"><i>01</i>Como funciona</a>
+      <a href="#terminais"><i>02</i>Terminais</a>
+      <a href="#loja"><i>03</i>Loja</a>
+      <a href="#provedores"><i>04</i>IAs gratuitas</a>
+      <a href="#faq"><i>05</i>Perguntas</a>
+    </nav>
+    <a class="btn btn-primario btn-topo" href="#download">Baixar o APK <span aria-hidden="true">↓</span></a>
+  </div>
+</header>
+
+<main id="conteudo">
+
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-meta revelar">
+        <span>OFFTEC / PRODUTO 001</span>
+        <span>VERSÃO 2.5.2</span>
+        <span>ANDROID ARM64</span>
+        <span class="meta-verde">● SEM ROOT · SEM PC</span>
+      </div>
+
+      <div class="hero-grade">
+        <div class="hero-texto revelar">
+          <h1>Um ambiente de programação completo.<br><em>No seu celular.</em></h1>
+          <p class="hero-sub">O terminal do Claude Code rodando num Debian de verdade dentro do app, com IAs gratuitas trabalhando por trás. O agente cria, edita e executa código — no aparelho que você já tem no bolso.</p>
+          <div class="hero-acoes">
+            <a class="btn btn-primario btn-grande" href="#download">Baixar grátis <span aria-hidden="true">↓</span></a>
+            <a class="btn btn-linha btn-grande" href="#como-funciona">Ver como funciona</a>
+          </div>
+          <dl class="hero-fatos">
+            <div><dt>Debian 12</dt><dd>Linux real via proot</dd></div>
+            <div><dt>4 IAs grátis</dt><dd>Gemini · Groq · NVIDIA · Qwen</dd></div>
+            <div><dt>2 terminais</dt><dd>Agente + Manual zsh</dd></div>
+          </dl>
+        </div>
+
+        <figure class="hero-fone revelar" aria-hidden="true">
+          <div class="fone">
+            <div class="fone-tela">
+              <div class="app-topo">
+                <span class="app-nome">OFFTEC</span>
+                <span class="app-status">● GROQ gpt-oss-120b</span>
+              </div>
+              <div class="app-abas">
+                <span class="aba ativa">Agente</span><span class="aba">Manual</span>
+              </div>
+              <div class="term" id="term-hero"></div>
+              <div class="app-atalhos">
+                <span>Continuar</span><span>Corrigir erro</span><span>Executar</span><span>Testar</span>
+              </div>
+            </div>
+          </div>
+          <figcaption>FIG. 01 — TERMINAL DO AGENTE, SESSÃO REAL</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAIXA -->
+  <section class="faixa" aria-label="Resumo">
+    <div class="wrap faixa-in">
+      <span class="faixa-marca" aria-hidden="true">+</span>
+      <p>Sem Termux. Sem Andronix. Sem conta paga. <strong>Instala, cola uma chave gratuita e pede.</strong></p>
+      <span class="faixa-marca" aria-hidden="true">+</span>
+    </div>
+  </section>
+
+  <!-- 01 COMO FUNCIONA -->
+  <section id="como-funciona" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">01</span>
+        <div>
+          <p class="rotulo">Como funciona</p>
+          <h2>Três passos até o agente programar por você</h2>
+        </div>
+      </header>
+
+      <div class="passos">
+        <article class="passo revelar">
+          <span class="passo-num">/01</span>
+          <h3>Instale o app</h3>
+          <p>Na primeira abertura, o OFFTEC baixa e monta o ambiente sozinho: Debian, Node, Python, Git, zsh e o Claude Code — com progresso real, download retomável e verificação de integridade.</p>
+        </article>
+        <article class="passo revelar">
+          <span class="passo-num">/02</span>
+          <h3>Cole uma chave gratuita</h3>
+          <p>Escolha um provedor, cole sua chave e toque no modelo pronto. Sem digitar endereço, sem configurar arquivo. A chave fica cifrada no aparelho e nunca sai dele.</p>
+        </article>
+        <article class="passo revelar">
+          <span class="passo-num">/03</span>
+          <h3>Peça ao agente</h3>
+          <p>Descreva o que quer em português. O agente escreve o código, cria os arquivos, executa e corrige os próprios erros — direto no terminal, na sua frente.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 02 TERMINAIS -->
+  <section id="terminais" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">02</span>
+        <div>
+          <p class="rotulo">Dois terminais</p>
+          <h2>O agente trabalha. Você comanda.</h2>
+          <p class="secao-sub">Duas sessões vivas ao mesmo tempo, no mesmo Linux. Alterne com um toque sem fechar nenhuma das duas.</p>
+        </div>
+      </header>
+
+      <div class="dupla">
+        <article class="painel revelar">
+          <div class="painel-cab">
+            <span class="tag tag-laranja">Agente</span>
+            <span class="painel-ref">TERM—A</span>
+          </div>
+          <h3>Claude Code com IA gratuita atrás</h3>
+          <p>A interface oficial do Claude Code, com Gemini, Groq, NVIDIA ou Qwen respondendo por trás através de um gateway local que traduz as chamadas e protege sua chave.</p>
+          <ul class="lista">
+            <li>Cria, edita e executa arquivos sozinho</li>
+            <li>Atalhos de um toque: continuar, corrigir erro, executar, testar</li>
+            <li>Rotação automática de modelos quando a cota aperta</li>
+          </ul>
+          <div class="mini-term" aria-hidden="true">
+            <p><span class="t-verde">❯</span> cria um app de tarefas em python e executa</p>
+            <p class="t-cinza">● Write(tarefas.py)</p>
+            <p class="t-cinza">● Bash(python3 tarefas.py)</p>
+            <p><span class="t-verde">✓</span> App criado e rodando.</p>
+          </div>
+        </article>
+
+        <article class="painel revelar">
+          <div class="painel-cab">
+            <span class="tag tag-verde">Manual</span>
+            <span class="painel-ref">TERM—B</span>
+          </div>
+          <h3>zsh estilizado, Linux de verdade</h3>
+          <p>Um Debian 12 completo via proot, sem root. Prompt colorido com pasta e branch do Git, histórico, autocomplete e as utilidades do dia a dia já instaladas.</p>
+          <ul class="lista">
+            <li>neofetch, htop, tree, curl, wget, man e mais</li>
+            <li>IDE leve micro com cores de sintaxe e Ctrl+S</li>
+            <li>Python, Node, Git e zsh prontos desde a instalação</li>
+          </ul>
+          <div class="mini-term" aria-hidden="true">
+            <p><span class="t-laranja">offtec</span> <span class="t-aco">~/workspace</span> <span class="t-cinza">git:(main)</span> <span class="t-verde">❯</span> neofetch</p>
+            <p class="t-cinza">OS: Debian GNU/Linux 12 (bookworm) aarch64</p>
+            <p class="t-cinza">Shell: zsh 5.9 · Terminal: OFFTEC</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 LOJA + ARQUIVOS -->
+  <section id="loja" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">03</span>
+        <div>
+          <p class="rotulo">Loja de ferramentas</p>
+          <h2>Só baixa o que você usa</h2>
+          <p class="secao-sub">Nada de inchar o celular. Cada ferramenta mostra o peso antes, instala com um toque e sai quando você quiser. Tudo gratuito, de fontes oficiais, com integridade verificada.</p>
+        </div>
+      </header>
+
+      <div class="tabela revelar" role="list" aria-label="Ferramentas da loja">
+        <div class="tabela-cab" aria-hidden="true"><span>Ferramenta</span><span>Uso</span><span>Peso</span></div>
+        <div class="linha" role="listitem"><h3>JDK 21</h3><p>Java para Android e Gradle</p><span class="peso">206 MB</span></div>
+        <div class="linha" role="listitem"><h3>Gradle</h3><p>Build de projetos e APKs</p><span class="peso">137 MB</span></div>
+        <div class="linha" role="listitem"><h3>apktool</h3><p>Desmontar e remontar APK</p><span class="peso">26 MB</span></div>
+        <div class="linha" role="listitem"><h3>Go</h3><p>Linguagem do Google, binários rápidos</p><span class="peso">67 MB</span></div>
+        <div class="linha" role="listitem"><h3>GCC / G++</h3><p>C e C++ com make</p><span class="peso">57 MB</span></div>
+        <div class="linha" role="listitem"><h3>PHP · Ruby</h3><p>Web e scripts</p><span class="peso">~11 MB</span></div>
+      </div>
+      <p class="nota revelar">Python, Node, Git, zsh, micro e neofetch já vêm no núcleo. Gradle e apktool pedem o JDK primeiro — o app avisa.</p>
+
+      <div class="arquivos revelar">
+        <div class="arquivos-texto">
+          <p class="rotulo">Arquivos</p>
+          <h3>Igual ao armazenamento do Android</h3>
+          <p>Navegue pelas pastas do Linux, veja tudo que o agente criou com tamanho e data, abra uma pasta direto no terminal ou mande um arquivo para o agente analisar com um toque.</p>
+        </div>
+        <div class="arquivos-lista" aria-hidden="true">
+          <div class="arq"><span class="arq-icone pasta"></span><div><strong>workspace</strong><small>pasta</small></div><span class="arq-seta">›</span></div>
+          <div class="arq"><span class="arq-icone codigo"></span><div><strong>tarefas.py</strong><small>2,4 KB · hoje</small></div></div>
+          <div class="arq"><span class="arq-icone codigo"></span><div><strong>app.js</strong><small>8,1 KB · hoje</small></div></div>
+          <div class="arq"><span class="arq-icone apk"></span><div><strong>meu-app.apk</strong><small>1,1 MB · ontem</small></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 PROVEDORES -->
+  <section id="provedores" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">04</span>
+        <div>
+          <p class="rotulo">IAs gratuitas</p>
+          <h2>Quatro provedores. Você escolhe.</h2>
+          <p class="secao-sub">Modelos prontos para tocar e usar, sem digitar nome nenhum. Quando um atinge o limite, o app tenta o próximo sozinho.</p>
+        </div>
+      </header>
+
+      <div class="provedores">
+        <article class="prov revelar">
+          <span class="prov-num">P—01</span>
+          <h3>Gemini</h3><p class="prov-modelo">3.1 Flash-Lite</p>
+          <p>Cota gratuita generosa do Google, ótima para o dia a dia do agente.</p>
+        </article>
+        <article class="prov revelar">
+          <span class="prov-num">P—02</span>
+          <h3>Groq</h3><p class="prov-modelo">GPT-OSS 120B</p>
+          <p>Respostas muito rápidas com um modelo aberto de 120 bilhões de parâmetros.</p>
+        </article>
+        <article class="prov revelar">
+          <span class="prov-num">P—03</span>
+          <h3>NVIDIA NIM</h3><p class="prov-modelo">Llama · DeepSeek · Qwen Coder</p>
+          <p>Modelos fortes de código na infraestrutura da NVIDIA.</p>
+        </article>
+        <article class="prov destaque revelar">
+          <span class="prov-num">P—04</span>
+          <span class="tag tag-laranja">Sem censura</span>
+          <h3>Inferway · Qwen</h3><p class="prov-modelo">Qwen4 35B Uncensored</p>
+          <p>Modelo sem censura com cota gratuita diária. O Qwen3.8 também está na lista, rotulado como pago — a rotação automática nunca cai nele.</p>
+        </article>
+      </div>
+      <p class="nota revelar">As cotas gratuitas são dos provedores e podem mudar a qualquer momento. O OFFTEC não cobra nada e não vende tokens.</p>
+    </div>
+  </section>
+
+  <!-- 05 REQUISITOS + DOWNLOAD -->
+  <section id="download" class="secao">
+    <div class="wrap">
+      <header class="cab revelar">
+        <span class="cab-num">05</span>
+        <div>
+          <p class="rotulo">Download</p>
+          <h2>Feito para celular fraco</h2>
+          <p class="secao-sub">Desenvolvido e testado num Galaxy A07 de 4 GB de RAM. Se roda nele, roda no seu.</p>
+        </div>
+      </header>
+
+      <div class="download-grade">
+        <dl class="req revelar">
+          <div><dt>Android</dt><dd>8.0 ou superior, ARM64</dd></div>
+          <div><dt>Root</dt><dd>Não precisa</dd></div>
+          <div><dt>Espaço livre</dt><dd>≈ 2,5 GB</dd></div>
+          <div><dt>Internet</dt><dd>Só na instalação e nas chamadas de IA</dd></div>
+          <div><dt>Conta paga</dt><dd>Não precisa</dd></div>
+          <div><dt>Versão</dt><dd>2.5.2 · APK direto</dd></div>
+        </dl>
+
+        <div class="baixar revelar">
+          <div class="baixar-cab">
+            <h3>OFFTEC Claude Terminal</h3>
+            <span class="baixar-versao">v2.5.2</span>
+          </div>
+          <p class="baixar-sub">Android ARM64 · instalação direta, sem Play Store</p>
+          <!-- TROCAR pelo link final do release (GitHub Releases) -->
+          <a class="btn btn-primario btn-grande btn-bloco" href="#" data-download>Baixar o APK <span aria-hidden="true">↓</span></a>
+          <p class="baixar-nota">O Android vai pedir permissão para instalar fora da loja. Suas chaves ficam cifradas no aparelho.</p>
+          <ol class="baixar-passos">
+            <li><span>1</span>Baixe e instale o APK</li>
+            <li><span>2</span>Abra e deixe o ambiente montar</li>
+            <li><span>3</span>Cole uma chave gratuita e peça ao agente</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 FAQ -->
+  <section id="faq" class="secao">
+    <div class="wrap faq-wrap">
+      <header class="cab revelar">
+        <span class="cab-num">06</span>
+        <div>
+          <p class="rotulo">Perguntas frequentes</p>
+          <h2>Sem letra miúda</h2>
+        </div>
+      </header>
+
+      <details class="revelar">
+        <summary>É grátis mesmo?</summary>
+        <p>O app é gratuito e os provedores têm cotas gratuitas diárias. Quando a cota de um modelo acaba, o app tenta outro modelo ou provedor. Nenhuma cobrança é feita pelo OFFTEC — e a rotação automática nunca usa modelo pago.</p>
+      </details>
+      <details class="revelar">
+        <summary>Preciso de PC ou de root?</summary>
+        <p>Não. O Linux roda dentro do próprio app via proot, sem root, sem Termux e sem nenhum outro aplicativo. Só o celular e internet.</p>
+      </details>
+      <details class="revelar">
+        <summary>Minha chave de API fica segura?</summary>
+        <p>Fica cifrada no aparelho com a chave do Android Keystore, mascarada na tela e fora de qualquer registro. O agente não tem acesso a ela: quem conversa com o provedor é um gateway local isolado.</p>
+      </details>
+      <details class="revelar">
+        <summary>É um produto oficial da Anthropic ou do Google?</summary>
+        <p>Não. O OFFTEC é um projeto independente do canal Offensive Technology. Ele usa a interface do Claude Code com um gateway local para provedores gratuitos — um caminho que a Anthropic não suporta oficialmente e que pode parar de funcionar em atualizações futuras. A gente prefere te contar isso antes, não depois.</p>
+      </details>
+      <details class="revelar">
+        <summary>O Qwen sem censura é grátis?</summary>
+        <p>O Qwen4 35B Uncensored da Inferway tem cota gratuita diária para contas gratuitas. O Qwen3.8 é pago e aparece rotulado assim no app. Cotas de provedores podem mudar sem aviso.</p>
+      </details>
+      <details class="revelar">
+        <summary>Funciona em celular fraco?</summary>
+        <p>Foi feito para isso: interface leve, ambiente sob demanda e ferramentas que só baixam quando você pede. O aparelho de teste é um Galaxy A07 com 4 GB de RAM.</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- CTA FINAL -->
+  <section class="cta">
+    <div class="wrap revelar">
+      <p class="rotulo">OFFTEC / COMECE AGORA</p>
+      <h2>Seu próximo projeto<br>pode nascer no bolso.</h2>
+      <p class="cta-sub">Instale, cole uma chave gratuita e peça a primeira coisa ao agente.</p>
+      <a class="btn btn-primario btn-grande" href="#download">Baixar o OFFTEC <span aria-hidden="true">↓</span></a>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="wrap">
+    <div class="rodape-grade">
+      <div>
+        <p class="marca-texto">OFFTEC<em>CLAUDE TERMINAL</em></p>
+        <p class="rodape-sub">Um projeto do canal <strong>Offensive Technology</strong> — IA gratuita no celular, sem PC.</p>
+      </div>
+      <nav aria-label="Rodapé">
+        <a href="#como-funciona">01 — Como funciona</a>
+        <a href="#loja">03 — Loja</a>
+        <a href="#provedores">04 — IAs gratuitas</a>
+        <a href="#faq">06 — Perguntas</a>
+        <a href="#download">05 — Download</a>
+      </nav>
+      <div class="rodape-spec">
+        <span>VERSÃO 2.5.2</span>
+        <span>DEBIAN 12 / PROOT</span>
+        <span>ANDROID ARM64</span>
+      </div>
+    </div>
+    <p class="rodape-legal">Projeto independente, sem afiliação com Anthropic, Google, Groq, NVIDIA ou Inferway. Marcas pertencem aos seus donos. Cotas gratuitas dos provedores podem mudar.</p>
+  </div>
+</footer>
+
+<a class="btn btn-primario download-fixo" href="#download">Baixar o APK ↓</a>
+
+<script>
+// OFFTEC Claude Terminal — site de lançamento
+(function () {
+  'use strict';
+  var reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Revelar seções ao rolar */
+  var alvos = document.querySelectorAll('.revelar');
+  if (reduzido || !('IntersectionObserver' in window)) {
+    alvos.forEach(function (el) { el.classList.add('visivel'); });
+  } else {
+    var obs = new IntersectionObserver(function (entradas) {
+      entradas.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('visivel'); obs.unobserve(e.target); }
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+    alvos.forEach(function (el) { obs.observe(el); });
+  }
+
+  /* Terminal do hero: digitação realista, em loop */
+  var term = document.getElementById('term-hero');
+  if (!term) return;
+
+  var roteiro = [
+    { t: '<span class="t-branco">Claude Code</span> <span class="t-cinza">v2.1.357</span>\n<span class="t-cinza">~/workspace</span>\n\n', pausa: 500 },
+    { digita: 'cria um jogo da cobrinha em python e executa', prompt: true },
+    { t: '\n\n<span class="t-verde">●</span> Write(cobrinha.py)\n<span class="t-cinza">  84 linhas criadas</span>\n', pausa: 650 },
+    { t: '<span class="t-verde">●</span> Bash(python3 cobrinha.py)\n<span class="t-cinza">  Jogo rodando. Use as setas!</span>\n\n', pausa: 800 },
+    { t: '<span class="t-branco">Pronto.</span> <span class="t-cinza">Jogo criado e executado\nsem sair do celular.</span>\n\n', pausa: 2600 }
+  ];
+
+  function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function rodar() {
+    for (;;) {
+      term.innerHTML = '';
+      for (var i = 0; i < roteiro.length; i++) {
+        var passo = roteiro[i];
+        if (passo.digita) {
+          term.innerHTML += '<span class="t-laranja">❯</span> ';
+          for (var c = 0; c < passo.digita.length; c++) {
+            term.innerHTML += passo.digita[c];
+            await esperar(34 + Math.random() * 46);
+          }
+          await esperar(420);
+        } else {
+          term.innerHTML += passo.t;
+          await esperar(passo.pausa || 500);
+        }
+      }
+      term.innerHTML += '<span class="t-laranja">❯</span> <span class="cursor"></span>';
+      await esperar(3400);
+    }
+  }
+
+  if (reduzido) {
+    term.innerHTML =
+      '<span class="t-branco">Claude Code</span> <span class="t-cinza">v2.1.357</span>\n' +
+      '<span class="t-cinza">~/workspace</span>\n\n' +
+      '<span class="t-laranja">❯</span> cria um jogo da cobrinha em python e executa\n\n' +
+      '<span class="t-verde">●</span> Write(cobrinha.py)\n' +
+      '<span class="t-verde">●</span> Bash(python3 cobrinha.py)\n\n' +
+      '<span class="t-branco">Pronto.</span> <span class="t-cinza">Jogo criado e executado sem sair do celular.</span>';
+  } else {
+    rodar();
+  }
+})();
+
+</script>
+</body>
+</html>

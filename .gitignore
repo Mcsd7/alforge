@@ -1,0 +1,7 @@
+poc-work/
+*.apk
+*.keystore
+keystore.properties
+build/
+.gradle/
+e2e-103/
