@@ -15,13 +15,32 @@ object SetupDownloads {
     fun sha256(file: File): String = digest(file,"SHA-256")
     fun sha512(file: File): String = digest(file,"SHA-512")
     private fun digest(file:File,algorithm:String):String { val md=MessageDigest.getInstance(algorithm); file.inputStream().use { i -> val b=ByteArray(65536); while(true){val n=i.read(b);if(n<0)break;md.update(b,0,n)} }; return md.digest().joinToString(""){ "%02x".format(it) } }
-    fun download(url:String, part:File, expected:String, progress:(Long,Long)->Unit={_,_->}, cancelled:()->Boolean={false}, algorithm:String="SHA-256") { part.parentFile?.mkdirs();val sidecar=File(part.parentFile,part.name+".meta");val tag="$url\n$expected";if(part.exists()&&(!sidecar.isFile||runCatching{sidecar.readText()!=tag}.getOrDefault(true)))part.delete();runCatching{sidecar.writeText(tag)};var failure:Exception?=null;repeat(4){attempt->if(cancelled())throw InterruptedIOException("Download cancelado");var c:HttpURLConnection?=null;try{val offset=if(part.exists())part.length()else 0L;c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=20000;readTimeout=60000;setRequestProperty("User-Agent","Alforge/2.9.0");if(offset>0)setRequestProperty("Range","bytes=$offset-");connect()};val code=c.responseCode;if(shouldResetAfter416(offset,code)){part.delete();throw IOException("Servidor recusou retomada; reiniciando download")};if(code !in 200..299)throw IOException(if(code==404||code==403)"HTTP $code: arquivo nao esta mais no servidor (versao pinada saiu do ar). Atualize o ALFORGE e tente de novo." else "HTTP $code");val append=shouldAppend(offset,code);if(append&&!validContentRange(c.getHeaderField("Content-Range"),offset)){part.delete();throw IOException("Content-Range invalido; reiniciando download")};if(offset>0&&!append)part.delete();val total=(c.getHeaderField("Content-Length")?.toLongOrNull()?:-1L)+(if(append)offset else 0L);c.inputStream.use{input->FileOutputStream(part,append).use{out->val b=ByteArray(65536);while(true){if(cancelled())throw InterruptedIOException("Download cancelado");val n=input.read(b);if(n<0)break;out.write(b,0,n);progress(part.length(),total)};out.fd.sync()}};if(!digest(part,algorithm).equals(expected,true)){part.delete();sidecar.delete();throw IOException("$algorithm invalido (arquivo do servidor nao confere; nao vou baixar de novo)")};sidecar.delete();return}catch(e:Exception){failure=e;if(cancelled())throw InterruptedIOException("Download cancelado");if(e.message?.contains("invalido (arquivo")==true||e.message?.startsWith("HTTP 404")==true||e.message?.startsWith("HTTP 403")==true)throw e;if(attempt<3)Thread.sleep(500L shl attempt)}finally{c?.disconnect()}};throw IOException("Download falhou: ${failure?.message}",failure) }
+    fun download(url:String, part:File, expected:String, progress:(Long,Long)->Unit={_,_->}, cancelled:()->Boolean={false}, algorithm:String="SHA-256") { part.parentFile?.mkdirs();val sidecar=File(part.parentFile,part.name+".meta");val tag="$url\n$expected";if(part.exists()&&(!sidecar.isFile||runCatching{sidecar.readText()!=tag}.getOrDefault(true)))part.delete();runCatching{sidecar.writeText(tag)};var failure:Exception?=null;repeat(4){attempt->if(cancelled())throw InterruptedIOException("Download cancelado");var c:HttpURLConnection?=null;try{val offset=if(part.exists())part.length()else 0L;c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=20000;readTimeout=60000;setRequestProperty("User-Agent","Alforge/2.9.4");if(offset>0)setRequestProperty("Range","bytes=$offset-");connect()};val code=c.responseCode;if(shouldResetAfter416(offset,code)){part.delete();throw IOException("Servidor recusou retomada; reiniciando download")};if(code !in 200..299)throw IOException(if(code==404||code==403)"HTTP $code: arquivo nao esta mais no servidor (versao pinada saiu do ar). Atualize o ALFORGE e tente de novo." else "HTTP $code");val append=shouldAppend(offset,code);if(append&&!validContentRange(c.getHeaderField("Content-Range"),offset)){part.delete();throw IOException("Content-Range invalido; reiniciando download")};if(offset>0&&!append)part.delete();val total=(c.getHeaderField("Content-Length")?.toLongOrNull()?:-1L)+(if(append)offset else 0L);c.inputStream.use{input->FileOutputStream(part,append).use{out->val b=ByteArray(65536);while(true){if(cancelled())throw InterruptedIOException("Download cancelado");val n=input.read(b);if(n<0)break;out.write(b,0,n);progress(part.length(),total)};out.fd.sync()}};if(!digest(part,algorithm).equals(expected,true)){part.delete();sidecar.delete();throw IOException("$algorithm invalido (arquivo do servidor nao confere; nao vou baixar de novo)")};sidecar.delete();return}catch(e:Exception){failure=e;if(cancelled())throw InterruptedIOException("Download cancelado");if(e.message?.contains("invalido (arquivo")==true||e.message?.startsWith("HTTP 404")==true||e.message?.startsWith("HTTP 403")==true)throw e;if(attempt<3)Thread.sleep(500L shl attempt)}finally{c?.disconnect()}};throw IOException("Download falhou: ${failure?.message}",failure) }
 }
 
 class OutputHistory(private val capBytes:Int=512*1024){private val chunks=ArrayDeque<Pair<String,Int>>();private var bytes=0
  @Synchronized fun append(s:String){if(s.isEmpty())return;val b=s.toByteArray(Charsets.UTF_8).size;chunks.addLast(s to b);bytes+=b;while(bytes>capBytes&&chunks.size>1){bytes-=chunks.removeFirst().second};if(bytes>capBytes&&chunks.isNotEmpty()){val (only,ob)=chunks.removeFirst();val excess=ob-capBytes;var cut=0;var removed=0;while(removed<excess&&cut<only.length){val cp=Character.codePointAt(only,cut);cut+=Character.charCount(cp);removed+=when{cp<128->1;cp<2048->2;cp<65536->3;else->4}};val kept=only.substring(cut);val kb=kept.toByteArray(Charsets.UTF_8).size;chunks.addFirst(kept to kb);bytes=kb}}
  @Synchronized fun clear(){chunks.clear();bytes=0};@Synchronized fun snapshot()=chunks.joinToString(""){it.first};@Synchronized fun byteSize()=bytes}
 object SessionDecision { fun shouldReconnect(alive:Boolean,fdValid:Boolean)=alive&&fdValid }
+
+/**
+ * Debian rootfs do linuxcontainers: o servidor mantem so os ultimos ~3 dias
+ * de builds datados, entao pinar uma data quebra o Setup inicial em poucos
+ * dias (404 em 26/12/2026 com a build de 20/12). Resolve a build mais nova
+ * da listagem oficial e confere o SHA-256 publicado ao lado dela; o fallback
+ * datado so entra se a listagem falhar.
+ */
+object RootfsSource {
+    const val BASE="https://images.linuxcontainers.org/images/debian/bookworm/arm64/default/"
+    fun latestVersion(indexHtml:String):String? =
+        Regex("""href="(\d{8}_\d{2}(?::|%3A)\d{2})/"""").findAll(indexHtml)
+            .map{it.groupValues[1].replace("%3A",":")}.maxOrNull()
+    fun shaForRootfs(sums:String):String? =
+        sums.lineSequence().map{it.trim()}.firstOrNull{it.endsWith("rootfs.tar.xz")}
+            ?.substringBefore(' ')?.lowercase()?.takeIf{Regex("^[0-9a-f]{64}$").matches(it)}
+    fun rootfsUrl(version:String)=BASE+version.replace(":","%3A")+"/rootfs.tar.xz"
+    fun sumsUrl(version:String)=BASE+version.replace(":","%3A")+"/SHA256SUMS"
+}
 
 /** Pure marker decision: stage is informational; valid files/markers drive recovery. */
 object SetupDecision {
@@ -273,9 +292,11 @@ object GuestFs {
                 if(cur!="../../claude-code-linux-arm64/claude"&&
                     ConfinedFs.replaceSymlink(root,exeGuest,"../../claude-code-linux-arm64/claude"))
                     done.add("claude.exe religado (relativo)")}}
-        // link do claude
-        if(!exists(root,"/usr/local/bin/claude")&&
-            (guestFile(root,exeGuest)?.length()?:0)>0&&
+        // link do claude: recria se ausente, quebrado ou vazio (exists()
+        // sozinho aceitava arquivo vazio e o terminal morria com
+        // "exec: claude: not found" — A07 26/12)
+        if((guestFile(root,exeGuest)?.length()?:0)>0&&
+            (guestFile(root,"/usr/local/bin/claude")?.length()?:0)==0L&&
             ConfinedFs.replaceSymlink(root,"/usr/local/bin/claude","../lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe"))
             done.add("link claude recriado")
         return done

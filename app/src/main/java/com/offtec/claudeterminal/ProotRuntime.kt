@@ -16,7 +16,7 @@ object ProotRuntime {
         // redirecionar o gateway.js p/ fora do rootfs.
         val bytes=context.assets.open("gateway/gateway.js").use{it.readBytes()}
         check(bytes.isNotEmpty()&&ConfinedFs.writeAtomic(root,"/usr/local/lib/offtec-gateway/gateway.js",bytes)){"Nao foi possivel instalar o gateway"}
-        check(ConfinedFs.writeTextAtomic(root,"/usr/local/lib/offtec-gateway/VERSION","2.9.0\n"))
+        check(ConfinedFs.writeTextAtomic(root,"/usr/local/lib/offtec-gateway/VERSION","2.9.4\n"))
     }
     private fun sha256(bytes:ByteArray):String=
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}

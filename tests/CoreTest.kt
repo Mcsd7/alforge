@@ -9,6 +9,7 @@ import java.util.zip.GZIPInputStream
 fun main(){
  check(ProviderCore.testKeyMessage(" ")!!.contains("API key"));check(ProviderCore.testKeyMessage("secret")==null)
  check(ProviderCore.openAiModels("{\"data\":[{\"id\":\"z\"},{\"id\":\"a\"}]}")==listOf("a","z"))
+ check(ProviderCore.openAiModels("{\"data\":[{\"id\":\"anthropic/claude-fable-5.2\",\"supported_sampling_parameters\":[\"max_tokens\",\"stop\"]},{\"id\":\"qwen/qwen4-35b-a3b-uncensored\"}]}").contains("qwen/qwen4-35b-a3b-uncensored"))
  check(ProviderCore.geminiModels("{\"models\":[{\"name\":\"models/gemini-free\"}]}")==listOf("gemini-free"))
  check(ProviderCore.httpError(401).contains("Chave invalida")); check(ProviderCore.httpError(429).contains("Quota"))
  check(ProviderCore.mask("secret1234")=="****1234")
@@ -66,6 +67,7 @@ fun main(){
  check(SetupDownloads.validContentRange("bytes 10-19/30",10));check(!SetupDownloads.validContentRange("bytes 9-19/30",10));check(!SetupDownloads.validContentRange("bytes 10-19/19",10));check(!SetupDownloads.validContentRange(null,10))
  val hist=OutputHistory(8);hist.append("abé🙂c");check(hist.byteSize()<=8);check(hist.snapshot()=="bé🙂c");val big=OutputHistory(1024);big.append("x".repeat(5000));check(big.byteSize()==1024&&big.snapshot().length==1024);check(SessionDecision.shouldReconnect(true,true));check(!SessionDecision.shouldReconnect(false,true));check(!SessionDecision.shouldReconnect(true,false))
  check(SetupDecision.needsRootfs(false,true));check(SetupDecision.needsRootfs(true,false));check(!SetupDecision.needsRootfs(true,true))
+ check(RootfsSource.latestVersion("<a href=\"20261224_05%3A45/\">x</a><a href=\"20261226_05%3A24/\">y</a>")=="20261226_05:24");check(RootfsSource.shaForRootfs("c9c71b5e64267ff5c5a22a5c4d687a4001860b90c7a2585025345ca512a0cfff  rootfs.tar.xz\n88f6f847e4b138248efb5d429daa315b157148b7ce32bd785bc8d562318b2d46  rootfs.squashfs")=="c9c71b5e64267ff5c5a22a5c4d687a4001860b90c7a2585025345ca512a0cfff");check(RootfsSource.rootfsUrl("20261226_05:24").endsWith("20261226_05%3A24/rootfs.tar.xz"))
  for(mask in 0 until 64){val bits=(0..5).map{mask and (1 shl it)!=0};check(SetupDecision.ready(bits[0],bits[1],bits[2],bits[3],bits[4],bits[5])==(mask==63))}
  check(SetupDecision.ready(true,true,true,true,true,true));check(!SetupDecision.ready(true,false,true,true,true,true))
  // Simulated upgrades from 1.0.2 and interrupted 1.0.3 installs must not be treated as ready.

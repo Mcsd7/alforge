@@ -111,7 +111,7 @@ class TerminalSession(context: Context, emit: (String)->Unit, val manual:Boolean
         val baseEnv=ProotRuntime.env(ctx,base)
         val configured=root.isDirectory&&(ready.exists()||com.offtec.claudeterminal.core.GuestFs.functional(root))
         val requested=ctx.getSharedPreferences("app",Context.MODE_PRIVATE).getString("workdir","/root/workspace") ?: "/root/workspace";val work=if(requested.startsWith("/")&&requested.none{it.isISOControl()}&&!requested.split("/").contains(".."))requested else "/root/workspace"
-        if(configured)ProotRuntime.prepareWritable(ctx,root,work)
+        if(configured){runCatching{com.offtec.claudeterminal.core.GuestFs.repairStructure(root)};ProotRuntime.prepareWritable(ctx,root,work)}
         val prefs=ctx.getSharedPreferences("app",Context.MODE_PRIVATE)
         val vault=ProviderVault(ctx)
         val pp=ctx.getSharedPreferences("providers",Context.MODE_PRIVATE)
@@ -122,7 +122,7 @@ class TerminalSession(context: Context, emit: (String)->Unit, val manual:Boolean
         val gemini=providerId=="provider1"||providerId=="gemini"
         val providerKey=if(providerId.isNotBlank())vault.get(providerId) else ""
         val envList=baseEnv.toMutableList()
-        val permArgs=PermissionModes.claudeArgs(prefs.getString("permission_mode","bypassPermissions"));var command=if(manual)"exec /bin/zsh -i 2>/dev/null || exec /bin/bash -i" else "exec claude $permArgs"
+        val permArgs=PermissionModes.claudeArgs(prefs.getString("permission_mode","bypassPermissions"));var command=if(manual)"exec /bin/zsh -i 2>/dev/null || exec /bin/bash -i" else "exec /usr/local/bin/claude $permArgs"
         if(!manual&&configured&&providerKey.isNotBlank()) {
             val token=ByteArray(32).also{java.security.SecureRandom().nextBytes(it)}.joinToString(""){"%02x".format(it)}
             val model=pp.getString("$providerId.model","")?.trim().orEmpty().ifBlank{if(gemini)"gemini-3.1-flash-lite" else ""}
@@ -142,7 +142,7 @@ class TerminalSession(context: Context, emit: (String)->Unit, val manual:Boolean
             if(gen!=generation.get()){stopGateway();return}
             envList.add("IS_SANDBOX=1")
             envList.add("ANTHROPIC_BASE_URL=http://127.0.0.1:$port");envList.add("ANTHROPIC_AUTH_TOKEN=$token")
-            command="exec claude $permArgs"
+            command="exec /usr/local/bin/claude $permArgs"
             }
         } else if(!manual&&configured) {
             command="echo 'Nenhuma chave de provedor configurada. Abra API Providers e cole uma chave gratuita Gemini ou compativel.'; exec /bin/bash -i"
