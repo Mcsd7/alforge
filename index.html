@@ -326,7 +326,7 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
         <span>VERSÃO 2.9.4</span>
         <span>ANDROID ARM64</span>
         <span class="meta-verde">● SEM ROOT · SEM PC</span>
-        <span class="contador-meta" data-downloads hidden><b data-downloads-num>—</b> DOWNLOADS</span>
+        <span class="contador-meta" data-downloads><b data-downloads-num>466</b> DOWNLOADS</span>
       </div>
 
       <div class="hero-grade">
@@ -578,8 +578,8 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
             <span class="baixar-versao">v2.9.4</span>
           </div>
           <p class="baixar-sub">Android ARM64 · instalação direta, sem Play Store</p>
-          <div class="contador" data-downloads hidden aria-live="polite">
-            <span class="contador-num" data-downloads-num>—</span>
+          <div class="contador" data-downloads aria-live="polite">
+            <span class="contador-num" data-downloads-num>466</span>
             <span class="contador-rotulo">downloads do APK<small>contagem ao vivo · GitHub Releases</small></span>
           </div>
           <a class="btn btn-primario btn-grande btn-bloco" href="https://github.com/Mcsd7/alforge/releases/download/v2.9.4/Alforge-2.9.4.apk" data-download>Baixar o APK <span aria-hidden="true">↓</span></a>
@@ -698,11 +698,17 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
   if (video && reduzido) { video.removeAttribute('autoplay'); video.pause(); }
 
   /* Contador de downloads: soma download_count dos APKs nas releases.
-     Falha silenciosa: sem resposta valida, o contador nem aparece. */
+     Nunca some: o HTML ja mostra o ultimo valor conhecido (embutido);
+     o JS mostra o maior entre embutido/localStorage e atualiza via API.
+     Se a API falhar (rate limit etc.), fica o ultimo numero salvo. */
   var blocos = document.querySelectorAll('[data-downloads]');
-  if (blocos.length && window.fetch) {
+  if (blocos.length) {
+    var EMBUTIDO = 466;
+    var atual = EMBUTIDO;
     var mostrar = function (total) {
-      var texto = total.toLocaleString('pt-BR');
+      if (typeof total !== 'number' || !isFinite(total) || total <= 0) { return; }
+      atual = Math.max(atual, total);
+      var texto = atual.toLocaleString('pt-BR');
       blocos.forEach(function (bloco) {
         var num = bloco.querySelector('[data-downloads-num]');
         if (num) { num.textContent = texto; }
@@ -710,10 +716,10 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
       });
     };
     var cache = null;
-    try { cache = sessionStorage.getItem('alforge-downloads'); } catch (e) { /* sem cache */ }
-    if (cache !== null && /^\d+$/.test(cache)) {
-      mostrar(parseInt(cache, 10));
-    } else {
+    try { cache = localStorage.getItem('alforge-downloads'); } catch (e) { /* sem cache */ }
+    if (cache !== null && /^\d+$/.test(cache)) { mostrar(parseInt(cache, 10)); }
+    mostrar(atual);
+    if (window.fetch) {
       fetch('https://api.github.com/repos/Mcsd7/alforge/releases?per_page=100', {
         headers: { 'Accept': 'application/vnd.github+json' }
       }).then(function (resp) {
@@ -730,9 +736,11 @@ details p{color:var(--texto2);padding:0 44px 28px 2px;max-width:46rem}
             }
           });
         });
-        try { sessionStorage.setItem('alforge-downloads', String(total)); } catch (e) { /* sem cache */ }
-        mostrar(total);
-      }).catch(function () { /* silencioso: contador fica oculto */ });
+        if (total > 0) {
+          try { localStorage.setItem('alforge-downloads', String(Math.max(total, atual))); } catch (e) { /* sem cache */ }
+          mostrar(total);
+        }
+      }).catch(function () { /* API falhou: mantem o ultimo numero mostrado */ });
     }
   }
 })();

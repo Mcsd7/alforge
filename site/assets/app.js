@@ -21,11 +21,17 @@
   if (video && reduzido) { video.removeAttribute('autoplay'); video.pause(); }
 
   /* Contador de downloads: soma download_count dos APKs nas releases.
-     Falha silenciosa: sem resposta valida, o contador nem aparece. */
+     Nunca some: o HTML ja mostra o ultimo valor conhecido (embutido);
+     o JS mostra o maior entre embutido/localStorage e atualiza via API.
+     Se a API falhar (rate limit etc.), fica o ultimo numero salvo. */
   var blocos = document.querySelectorAll('[data-downloads]');
-  if (blocos.length && window.fetch) {
+  if (blocos.length) {
+    var EMBUTIDO = 466;
+    var atual = EMBUTIDO;
     var mostrar = function (total) {
-      var texto = total.toLocaleString('pt-BR');
+      if (typeof total !== 'number' || !isFinite(total) || total <= 0) { return; }
+      atual = Math.max(atual, total);
+      var texto = atual.toLocaleString('pt-BR');
       blocos.forEach(function (bloco) {
         var num = bloco.querySelector('[data-downloads-num]');
         if (num) { num.textContent = texto; }
@@ -33,10 +39,10 @@
       });
     };
     var cache = null;
-    try { cache = sessionStorage.getItem('alforge-downloads'); } catch (e) { /* sem cache */ }
-    if (cache !== null && /^\d+$/.test(cache)) {
-      mostrar(parseInt(cache, 10));
-    } else {
+    try { cache = localStorage.getItem('alforge-downloads'); } catch (e) { /* sem cache */ }
+    if (cache !== null && /^\d+$/.test(cache)) { mostrar(parseInt(cache, 10)); }
+    mostrar(atual);
+    if (window.fetch) {
       fetch('https://api.github.com/repos/Mcsd7/alforge/releases?per_page=100', {
         headers: { 'Accept': 'application/vnd.github+json' }
       }).then(function (resp) {
@@ -53,9 +59,11 @@
             }
           });
         });
-        try { sessionStorage.setItem('alforge-downloads', String(total)); } catch (e) { /* sem cache */ }
-        mostrar(total);
-      }).catch(function () { /* silencioso: contador fica oculto */ });
+        if (total > 0) {
+          try { localStorage.setItem('alforge-downloads', String(Math.max(total, atual))); } catch (e) { /* sem cache */ }
+          mostrar(total);
+        }
+      }).catch(function () { /* API falhou: mantem o ultimo numero mostrado */ });
     }
   }
 })();
