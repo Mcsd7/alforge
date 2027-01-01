@@ -16,7 +16,7 @@ object ProotRuntime {
         // redirecionar o gateway.js p/ fora do rootfs.
         val bytes=context.assets.open("gateway/gateway.js").use{it.readBytes()}
         check(bytes.isNotEmpty()&&ConfinedFs.writeAtomic(root,"/usr/local/lib/offtec-gateway/gateway.js",bytes)){"Nao foi possivel instalar o gateway"}
-        check(ConfinedFs.writeTextAtomic(root,"/usr/local/lib/offtec-gateway/VERSION","2.9.4\n"))
+        check(ConfinedFs.writeTextAtomic(root,"/usr/local/lib/offtec-gateway/VERSION","2.9.5-teste\n"))
     }
     private fun sha256(bytes:ByteArray):String=
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
@@ -36,16 +36,20 @@ object ProotRuntime {
         if(Files.isSymbolicLink(dir.toPath())||(dir.exists()&&!dir.isDirectory))ConfinedFs.deleteEntry(dir)
         if(!dir.exists())check(dir.mkdirs()){"Nao foi possivel criar bin/"}
         runCatching{dir.setReadable(true,true);dir.setWritable(true,true);dir.setExecutable(true,true)}
-        val assets=names.associateWith{context.assets.open("proot/$it").use{input->input.readBytes()}}
-        val expected=assets.mapValues{sha256(it.value)}
+        // Hashes pinados dos assets embarcados: abertura normal nao le os
+        // binarios inteiros p/ RAM; asset so e lido se precisar reextrair.
+        val expected=mapOf("proot" to "cc40ca2e090178eee6a5a2fa59105cf394e8c83230315abc8aa2aacc56136826","loader" to "1da54355333cca3fb6ee10e3b82a24df24fb230c99241ce83809bf9e240609b5","libtalloc.so.2" to "71983028b0c38e5e3efe635a3c249724d6af73dfee7c40731430b397599e6cb5","libandroid-shmem.so" to "84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731")
+        val sizes=mapOf("proot" to 295928L,"loader" to 18136L,"libtalloc.so.2" to 34096L,"libandroid-shmem.so" to 14432L)
         val stamp=File(dir,".assets-v3")
         val stampText="3 "+names.joinToString(" "){expected[it]!!}
         for(n in names){
             val dst=File(dir,n)
-            val ok=sha256(dst)==expected[n]&&dst.canExecute()
+            // Hash em stream sempre (360KB, barato): carimbo+tamanho sozinhos
+            // nao provam que o guest nao trocou o binario (mesmo UID).
+            val ok=dst.isFile&&dst.length()==sizes[n]&&dst.canExecute()&&sha256(dst)==expected[n]
             if(!ok){
                 val tmp=File(dir,".$n.tmp-"+java.util.UUID.randomUUID().toString().take(12))
-                tmp.outputStream().use{o->o.write(assets[n]!!);o.fd.sync()}
+                context.assets.open("proot/$n").use{input->tmp.outputStream().use{o->input.copyTo(o,65536);o.fd.sync()}}
                 check(tmp.length()>0&&sha256(tmp)==expected[n]){"Asset $n corrompido"}
                 check(tmp.setExecutable(true,true)){"Nao foi possivel habilitar $n"}
                 runCatching{tmp.setReadable(true,true);tmp.setWritable(true,true)}

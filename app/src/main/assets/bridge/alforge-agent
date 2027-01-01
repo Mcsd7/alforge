@@ -1,0 +1,24 @@
+#!/bin/sh
+help(){ echo 'Uso: alforge-agent codex "prompt" | alforge-agent claude "prompt"'; }
+[ "$#" -eq 2 ] || { help; exit 2; }
+bridge_depth=${ALFORGE_BRIDGE_DEPTH:-0}
+case "$bridge_depth" in ''|*[!0-9]*) bridge_depth=0;; esac
+if [ "$bridge_depth" -ge 2 ]; then echo '[ALFORGE] Limite da ponte atingido (2 rodadas).'; exit 2; fi
+mode=$1; prompt=$2; export HOME=/root
+bypass=; [ "${ALFORGE_PERMISSION_MODE:-manual}" = bypassPermissions ] && bypass=1
+case "$mode" in
+ codex)
+  cd /root/workspace || exit 1
+  echo '[ALFORGE] chamando Codex...'
+  if [ "$bypass" = 1 ]; then ALFORGE_BRIDGE_DEPTH=$((bridge_depth+1)) CODEX_HOME=/root/.codex timeout 900 codex exec --yolo --skip-git-repo-check -- "$prompt"; else ALFORGE_BRIDGE_DEPTH=$((bridge_depth+1)) CODEX_HOME=/root/.codex timeout 900 codex exec --skip-git-repo-check -- "$prompt"; fi
+  ;;
+ claude)
+  if [ ! -r /root/.alforge/gateway.env ]; then echo '[ALFORGE] Gateway nao configurado; configure uma chave em Chaves de API.'; exit 1; fi
+  . /root/.alforge/gateway.env
+  cd /root/workspace || exit 1
+  echo '[ALFORGE] chamando Claude...'
+  if [ "$bypass" = 1 ]; then ALFORGE_BRIDGE_DEPTH=$((bridge_depth+1)) IS_SANDBOX=1 timeout 900 claude -p --dangerously-skip-permissions -- "$prompt"; else ALFORGE_BRIDGE_DEPTH=$((bridge_depth+1)) IS_SANDBOX=1 timeout 900 claude -p -- "$prompt"; fi
+  ;;
+ *) help; exit 2;;
+esac
+rc=$?; [ "$rc" -eq 124 ] && echo '[ALFORGE] Tempo limite da ponte atingido (15 min).'; exit $rc

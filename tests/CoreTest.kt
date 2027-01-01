@@ -7,7 +7,10 @@ import java.util.zip.GZIPOutputStream
 import java.util.zip.GZIPInputStream
 
 fun main(){
- check(ProviderCore.testKeyMessage(" ")!!.contains("API key"));check(ProviderCore.testKeyMessage("secret")==null)
+ check(BridgeCore.bridgeDepth(null)==0);check(BridgeCore.bridgeDepth("-2")==0);check(BridgeCore.canBridge("1"));check(!BridgeCore.canBridge("2"));check(BridgeCore.exportPath("/root/workspace/out.apk")=="/root/workspace/out.apk");check(BridgeCore.exportPath("relative.apk")==null);check(BridgeCore.exportPath("/root/../etc/passwd")==null);check(BridgeCore.exportPath("/root/../root/file.apk")==null);check(BridgeCore.exportPath("/root/file\nname")==null);check(BridgeCore.exportPath("/root/.alforge/gateway.env")==null);check(BridgeCore.exportResolvedPath("/root/.codex/auth.json")==null);check(BridgeCore.mime("app.apk")=="application/vnd.android.package-archive");check(BridgeCore.mime("readme.txt")=="text/plain");check(BridgeCore.mime("x.unknown")=="application/octet-stream")
+ check(BridgeCore.manualCommand("ls -la")=="ls -la");check(BridgeCore.manualCommand("ls\nrm -rf /")==null);check(BridgeCore.manualCommand("ls\rrm")==null);check(BridgeCore.manualCommand("a\u0003b")==null);check(BridgeCore.manualCommand("  ")==null);check(BridgeCore.manualCommand("ls‮txt")==null);check(BridgeCore.manualCommand("ls⁦x⁩")==null);check(BridgeCore.manualCommand("x".repeat(2001))==null)
+ check(BridgeCore.reqNames(listOf("manual-200-5.req","manual.req","manual-100-9.req","export-1-1.req","manual-x.req","manual-100-3.req.tmp"),"manual")==listOf("manual.req","manual-100-9.req","manual-200-5.req"))
+ check(ProviderCore.testKeyMessage(" ")!!.contains("API key"));check(ProviderCore.testKeyMessage("secret")==null);check(ProviderCore.resolve("provider0",true)=="");check(ProviderCore.resolve("gemini",true)=="gemini");check(ProviderCore.resolve("groq",false)=="")
  check(ProviderCore.openAiModels("{\"data\":[{\"id\":\"z\"},{\"id\":\"a\"}]}")==listOf("a","z"))
  check(ProviderCore.openAiModels("{\"data\":[{\"id\":\"anthropic/claude-fable-5.2\",\"supported_sampling_parameters\":[\"max_tokens\",\"stop\"]},{\"id\":\"qwen/qwen4-35b-a3b-uncensored\"}]}").contains("qwen/qwen4-35b-a3b-uncensored"))
  check(ProviderCore.geminiModels("{\"models\":[{\"name\":\"models/gemini-free\"}]}")==listOf("gemini-free"))
@@ -16,11 +19,11 @@ fun main(){
  check(ProviderCore.normalizeBase(" https://example.test/v1/// ")=="https://example.test/v1")
  check(ProviderCore.openAiModels("{\"data\":[{\"id\":\"z\"},{\"id\":\"a-free\"}]}")==listOf("a-free","z"))
  check(ProviderCore.geminiModels("{\"models\":[{\"name\":\"models/gemini-ok\",\"supportedGenerationMethods\":[\"generateContent\"]},{\"name\":\"models/gemini-no\",\"supportedGenerationMethods\":[\"embedContent\"]}]}")==listOf("gemini-ok"))
- check(ProviderCore.httpError(404).contains("Base ou modelo"));check(ProviderCore.httpError(400).contains("Requisicao"))
+ check(ProviderCore.httpError(404).contains("Base ou modelo"));check(ProviderCore.httpError(404,"Groq","modelo-x").contains("Groq")&&ProviderCore.httpError(404,"Groq","modelo-x").contains("modelo-x")&&ProviderCore.httpError(404,"Groq","modelo-x").contains("Chaves de API"));check(ProviderCore.httpError(400).contains("Requisicao"))
  check(ProviderCore.httpError(403).contains("sem permissao"));check(ProviderCore.httpError(503).contains("indisponivel"))
  check(ProviderCore.selectModel(listOf("a","b"),"b")=="b");check(ProviderCore.selectModel(listOf("a","b"),"x")=="a")
  check(ProviderCore.presetModels("groq").contains("openai/gpt-oss-120b"));check(ProviderCore.presetModels("nvidia").contains("openai/gpt-oss-120b"));check(ProviderCore.presetBase("nvidia").contains("integrate.api.nvidia.com"));check(ProviderCore.migrateProvider("provider1","")=="gemini");check(ProviderCore.migrateProvider("provider0","https://api.groq.com/openai/v1")=="groq");check(ProviderCore.rotation("groq","custom",listOf("a","b"))==listOf("custom","a","b"))
- check(ProviderCore.presetModels("inferway").first()==ProviderCore.inferwayFree);check(ProviderCore.presetBase("inferway")=="https://api.inferway.ai/v1");check(ProviderCore.isPaidModel("inferway",ProviderCore.inferwayPaid));check(!ProviderCore.isPaidModel("inferway",ProviderCore.inferwayFree));check(ProviderCore.modelLabel("inferway",ProviderCore.inferwayPaid).contains("PAGO"));check(ProviderCore.modelLabel("inferway",ProviderCore.inferwayFree).contains("grátis"));check(ProviderCore.rotation("inferway",ProviderCore.inferwayFree)==listOf(ProviderCore.inferwayFree));check(ProviderCore.rotation("inferway",ProviderCore.inferwayPaid)==listOf(ProviderCore.inferwayPaid,ProviderCore.inferwayFree));check(ProviderCore.migrateProvider("provider0","https://api.inferway.ai/v1")=="inferway");check(ProviderCore.httpError(402).contains("Sem saldo ou cota"));check(ProviderCore.providerGuide("inferway").contains("inferway.ai"))
+ check(ProviderCore.presetModels("inferway").first()==ProviderCore.inferwayFree);check(ProviderCore.presetBase("inferway")=="https://api.inferway.ai/v1");check(ProviderCore.isPaidModel("inferway",ProviderCore.inferwayPaid));check(!ProviderCore.isPaidModel("inferway",ProviderCore.inferwayFree));check(ProviderCore.modelLabel("inferway",ProviderCore.inferwayPaid).contains("PAGO"));check(ProviderCore.modelLabel("inferway",ProviderCore.inferwayFree).contains("grátis"));check(ProviderCore.rotation("inferway",ProviderCore.inferwayFree)==listOf(ProviderCore.inferwayFree));check(ProviderCore.rotation("inferway",ProviderCore.inferwayPaid)==listOf(ProviderCore.inferwayPaid,ProviderCore.inferwayFree));check(ProviderCore.migrateProvider("provider0","https://api.inferway.ai/v1")=="inferway");check(ProviderCore.httpError(402).contains("Sem saldo ou cota"));check(ProviderCore.providerGuide("inferway").contains("inferway.ai"));check(ProviderCore.providerGuide("gemini").contains("aistudio.google.com/apikey"));check(ProviderCore.providerGuide("groq").contains("console.groq.com/keys"));check(ProviderCore.providerGuide("nvidia").contains("build.nvidia.com"))
  val f=File.createTempFile("setup-state","txt"); SetupState.write(f,SetupStage.NODE);check(SetupState.read(f)==SetupStage.NODE);f.delete()
  val bytes="hash fixture".toByteArray();val h=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
  val hf=File.createTempFile("setup-hash","bin");hf.writeBytes(bytes);check(SetupDownloads.sha256(hf)==h);hf.delete()
@@ -64,7 +67,12 @@ fun main(){
  check(File(out,"replace-link").readText()=="regular");out.deleteRecursively()
  val gz=ByteArrayOutputStream();GZIPOutputStream(gz).use{it.write(tar.toByteArray())};val gzOut=File.createTempFile("gzip-tar","dir");gzOut.delete();gzOut.mkdirs();GZIPInputStream(gz.toByteArray().inputStream()).use{TarReader.extract(it,gzOut,1)};check(File(gzOut,"usr/local/bin/node").readText()=="node!");check(File(gzOut,"__generated__/a-very-long-generated-file-name-that-must-not-be-truncated.txt").isFile);gzOut.deleteRecursively()
  check(SetupDownloads.shouldAppend(10,206));check(!SetupDownloads.shouldAppend(10,200));check(!SetupDownloads.shouldAppend(0,206));check(SetupDownloads.shouldResetAfter416(8,416));check(!SetupDownloads.shouldResetAfter416(0,416))
- check(SetupDownloads.validContentRange("bytes 10-19/30",10));check(!SetupDownloads.validContentRange("bytes 9-19/30",10));check(!SetupDownloads.validContentRange("bytes 10-19/19",10));check(!SetupDownloads.validContentRange(null,10))
+ check(SetupDownloads.validContentRange("bytes 10-19/30",10));check(!SetupDownloads.validContentRange("bytes 9-19/30",10));check(!SetupDownloads.validContentRange("bytes 10-19/19",10));check(!SetupDownloads.validContentRange(null,10));check(SetupDownloads.isHtmlContentType("text/html; charset=UTF-8"));check(!SetupDownloads.isHtmlContentType("application/x-xz"))
+ check(SetupDownloads.debAlternatives("https://deb.debian.org/debian-security/pool/updates/main/g/git/git.deb").let{it.first().startsWith("https://ftp.debian.org/debian-security/pool/updates/")&&it.any{a->a.startsWith("https://snapshot.debian.org/archive/debian-security/")}});check(SetupDownloads.debAlternatives("https://deb.debian.org/debian/pool/main/g/git.deb").all{it.contains("git.deb")});check(SetupDownloads.debAlternatives("https://example.com/git.deb").isEmpty())
+ check(SetupDownloads.stripAnsi("\u001b[31mvermelho\u001b[0m\r\n") == "vermelho\r\n")
+ check(SetupDownloads.compareVersions("v2.11.0-teste","2.10.10-teste")>0);check(SetupDownloads.compareVersions("2.11.0","2.11.0-teste")==0)
+ val diag=SetupDownloads.diagnostic("2.11.0-teste",60,"15","Marca Modelo","groq","modelo-x","claude",true,"", "1 GB","pronta");check(diag.contains("vc60")&&diag.contains("groq/modelo-x")&&!diag.contains("secret")&&!diag.contains("chave="))
+ check(SetupDownloads.replayRequired(true,true));check(!SetupDownloads.replayRequired(false,true));check(SetupDownloads.replayRequired(false,false))
  val hist=OutputHistory(8);hist.append("abé🙂c");check(hist.byteSize()<=8);check(hist.snapshot()=="bé🙂c");val big=OutputHistory(1024);big.append("x".repeat(5000));check(big.byteSize()==1024&&big.snapshot().length==1024);check(SessionDecision.shouldReconnect(true,true));check(!SessionDecision.shouldReconnect(false,true));check(!SessionDecision.shouldReconnect(true,false))
  check(SetupDecision.needsRootfs(false,true));check(SetupDecision.needsRootfs(true,false));check(!SetupDecision.needsRootfs(true,true))
  check(RootfsSource.latestVersion("<a href=\"20261224_05%3A45/\">x</a><a href=\"20261226_05%3A24/\">y</a>")=="20261226_05:24");check(RootfsSource.shaForRootfs("c9c71b5e64267ff5c5a22a5c4d687a4001860b90c7a2585025345ca512a0cfff  rootfs.tar.xz\n88f6f847e4b138248efb5d429daa315b157148b7ce32bd785bc8d562318b2d46  rootfs.squashfs")=="c9c71b5e64267ff5c5a22a5c4d687a4001860b90c7a2585025345ca512a0cfff");check(RootfsSource.rootfsUrl("20261226_05:24").endsWith("20261226_05%3A24/rootfs.tar.xz"))
@@ -82,7 +90,7 @@ fun main(){
  check(FilesCore.normalize("/etc/passwd")==null);check(FilesCore.normalize("/root/../../etc")==null)
  check(FilesCore.parent("/root/workspace/a")=="/root/workspace");check(FilesCore.parent("/root")=="/root")
  check(FilesCore.breadcrumbs("/root/workspace/x")==listOf("root" to "/root","workspace" to "/root/workspace","x" to "/root/workspace/x"))
- check(FilesCore.isSensitive(".offtec-gateway.json"));check(FilesCore.isSensitive(".offtec-signatures.json"));check(!FilesCore.isSensitive("hello.py"))
+ check(FilesCore.isSensitive(".offtec-gateway.json"));check(FilesCore.isSensitive(".offtec-signatures.json"));check(listOf(".alforge",".alforge-bridge","gateway.env",".codex","auth.json").all{FilesCore.isSensitive(it)});check(!FilesCore.isSensitive("hello.py"))
  check(FilesCore.kind("a.py",false)=="codigo");check(FilesCore.kind("a.apk",false)=="apk");check(FilesCore.kind("x",true)=="pasta")
  check(FilesCore.formatSize(512)=="512 B");check(FilesCore.formatSize(2048)=="2.0 KB")
  val ents=listOf(FilesCore.Entry("b.txt",false,10,2),FilesCore.Entry("pasta",true,0,1),FilesCore.Entry(".offtec-gateway.json",false,5,3),FilesCore.Entry("a.py",false,99,4))
@@ -96,6 +104,13 @@ fun main(){
  java.nio.file.Files.createSymbolicLink(File(fsRoot,"root/workspace/escape").toPath(),File("/etc").toPath())
  check(FilesCore.hostFile(fsRoot,"/root/workspace/escape/passwd")==null);fsRoot.deleteRecursively()
  check(PermissionModes.valid("auto")=="bypassPermissions");check(PermissionModes.claudeArgs("acceptEdits")=="--permission-mode acceptEdits")
+ check(AgentKind.valid("codex")=="codex"&&AgentKind.valid("bad")=="claude")
+ check(AgentKind.codexArgs("bypassPermissions")=="--yolo"&&AgentKind.codexArgs("manual")=="")
+ check(AgentKind.codexCommand("bypassPermissions").contains("CODEX_HOME=/root/.codex")&&AgentKind.codexCommand("bypassPermissions").contains("codex login --device-auth")&&AgentKind.codexCommand("bypassPermissions").endsWith("exec /usr/local/bin/codex --no-alt-screen --yolo"))
+ check(AgentKind.codexCommand("manual").endsWith("exec /usr/local/bin/codex --no-alt-screen"))
+ check(!PasteGuard.needsConfirm("ls -la"));check(PasteGuard.needsConfirm("a\nb"));check(PasteGuard.needsConfirm("x".repeat(2001)))
+ check(PasteGuard.needsConfirm("ls\r"));check(PasteGuard.sanitize("a\u001b[201~b\r\n")=="a[201~b");check(PasteGuard.sanitize("x\u0085y\u009fz")=="xyz");check(PasteGuard.sanitize("cmd\n \t\r\n")=="cmd");check(PasteGuard.sanitize("a\nb")=="a\nb");check(PasteGuard.lineCount("a\r\nb\rc")==3);check(PasteGuard.lineCount("a\nb\nc")==3&&PasteGuard.lineCount("")==0&&PasteGuard.preview("\n  oi mundo  \nx")=="oi mundo")
+ check(CodexPin.VERSION=="0.180.0"&&CodexPin.URL.endsWith("codex-0.180.0-linux-arm64.tgz")&&Regex("^[0-9a-f]{64}$").matches(CodexPin.SHA256))
  // 2.1.1: preview limitado, delete sem seguir symlink, confinamento sensivel, escape
  val bigFile=File.createTempFile("preview","bin");bigFile.writeBytes(ByteArray(200000){65});check(FilesCore.readPreview(bigFile).size==65536);check(FilesCore.readPreview(bigFile,10).size==10);bigFile.delete()
  val outside=File.createTempFile("outside","dir");outside.delete();outside.mkdirs();File(outside,"keep.txt").writeText("keep")
@@ -139,7 +154,7 @@ fun main(){
  // machine-id 0444, awk -> /usr/bin/mawk (absoluto guest), Claude sem cli.js.
  val up=File.createTempFile("upgrade-230","dir");up.delete();up.mkdirs()
  val uroot=File(up,"rootfs");val usetup=File(up,"setup");usetup.mkdirs()
- fun ufile(path:String,exec:Boolean=false){val f=File(uroot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe"))f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000)) else f.writeText("x");if(exec)f.setExecutable(true,false)}
+ fun ufile(path:String,exec:Boolean=false){val f=File(uroot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe")||path.endsWith("linux-arm64/claude"))f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000)) else f.writeText("x");if(exec)f.setExecutable(true,false)}
  ufile("etc/os-release");ufile("etc/machine-id");File(uroot,"etc/machine-id").setWritable(false,false)
  ufile("usr/bin/mawk",true);ufile("usr/bin/sh",true);File(uroot,"etc/alternatives").mkdirs()
  java.nio.file.Files.createSymbolicLink(File(uroot,"etc/alternatives/awk").toPath(),java.nio.file.Paths.get("/usr/bin/mawk"))
@@ -148,6 +163,7 @@ fun main(){
  File(uroot,"usr/local/lib/node_modules/npm/node_modules/@sigstore/protobuf-specs/dist/__generated__").mkdirs()
  ufile("usr/lib/aarch64-linux-gnu/libatomic.so.1")
  ufile("usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",true)
+ ufile("usr/local/lib/node_modules/@anthropic-ai/claude-code-linux-arm64/claude",true)
  ufile("usr/local/lib/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs")
  ufile("usr/local/lib/node_modules/@anthropic-ai/claude-code/install.cjs")
  check(!File(uroot,"usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js").exists())
@@ -250,7 +266,7 @@ fun main(){
  check(SetupDecision.canOpenTerminal(true,false));check(SetupDecision.canOpenTerminal(false,true))
  check(!SetupDecision.canOpenTerminal(false,false))
  val np=java.nio.file.Files.createTempDirectory("offtec-nav").toFile();val nroot=File(np,"rootfs")
- fun nfile(path:String,exec:Boolean=false){val f=File(nroot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe"))f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000)) else f.writeText("x");if(exec)f.setExecutable(true,false)}
+ fun nfile(path:String,exec:Boolean=false){val f=File(nroot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe")||path.endsWith("linux-arm64/claude"))f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000)) else f.writeText("x");if(exec)f.setExecutable(true,false)}
  nfile("etc/os-release");nfile("etc/machine-id");nfile("usr/local/bin/node",true)
  nfile("bin/sh",true);nfile("usr/bin/git",true) // bin real (nao symlink), sem awk, sem npm
  check(GuestFs.structureValid(nroot))
@@ -273,9 +289,10 @@ fun main(){
  // Fecha/reabre simulado em disco: instalacao completa, NENHUM marcador.
  val rp=java.nio.file.Files.createTempDirectory("offtec-reopen").toFile()
  val rroot=File(rp,"rootfs");val rsetup=File(rp,"setup")
- fun rfile(path:String,exec:Boolean=false){val f=File(rroot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe")){f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000))}else f.writeText("x");if(exec)f.setExecutable(true,false)}
+ fun rfile(path:String,exec:Boolean=false){val f=File(rroot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe")||path.endsWith("linux-arm64/claude")){f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000))}else f.writeText("x");if(exec)f.setExecutable(true,false)}
  rfile("etc/os-release");rfile("etc/machine-id");rfile("usr/local/bin/node",true);rfile("bin/sh",true)
  rfile("usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",true)
+ rfile("usr/local/lib/node_modules/@anthropic-ai/claude-code-linux-arm64/claude",true)
  rfile("usr/local/lib/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs")
  rfile("usr/local/lib/node_modules/@anthropic-ai/claude-code/install.cjs")
  rfile("usr/local/bin/python3",true);rfile("usr/bin/git",true);rfile("bin/zsh",true)
@@ -295,9 +312,10 @@ fun main(){
  // instalar. Cada item fragil isolado: diagnostico nomeia, auto-reparo
  // conserta so o item, funcional nunca bloqueia.
  val dp2=java.nio.file.Files.createTempDirectory("offtec-diag").toFile();val droot=File(dp2,"rootfs")
- fun dfile(path:String,exec:Boolean=false){val f=File(droot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe")){f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000))}else f.writeText("x");if(exec)f.setExecutable(true,false)}
+ fun dfile(path:String,exec:Boolean=false){val f=File(droot,path);f.parentFile.mkdirs();if(path.endsWith("node")||path.endsWith("claude.exe")||path.endsWith("linux-arm64/claude")){f.writeBytes(byteArrayOf(0x7f,69,76,70)+ByteArray(1_000_000))}else f.writeText("x");if(exec)f.setExecutable(true,false)}
  dfile("usr/lib/os-release");dfile("usr/bin/dash",true);dfile("usr/local/bin/node") // node sem +x
  dfile("usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe") // exe sem +x, sem install.cjs
+ dfile("usr/local/lib/node_modules/@anthropic-ai/claude-code-linux-arm64/claude",true)
  dfile("usr/local/lib/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs")
  // etc/os-release e bin ausentes, machine-id symlink quebrado, sem link claude
  File(droot,"etc").mkdirs()
@@ -463,6 +481,18 @@ fun apkBuildTests(){
  MaintenanceLock.release("loja");check(MaintenanceLock.holder()=="setup")
  MaintenanceLock.release("setup");check(MaintenanceLock.isFree())
  check(MaintenanceLock.withLock("compilar"){42}==42);check(MaintenanceLock.isFree())
+ check(MaintenanceLock.tryAcquire("wait-owner"))
+ check(!MaintenanceLock.acquireWait("wait-timeout",120))
+ check(MaintenanceLock.holder()=="wait-owner")
+ MaintenanceLock.release("wait-owner");check(MaintenanceLock.isFree())
+ val deadOwner=Thread{check(MaintenanceLock.tryAcquire("dead-owner"))};deadOwner.start();deadOwner.join()
+ check(MaintenanceLock.holderInfo()?.owner=="dead-owner")
+ check(MaintenanceLock.forceReleaseStale(10*60_000L)=="dead-owner");check(MaintenanceLock.isFree())
+ val liveReady=java.util.concurrent.CountDownLatch(1);val liveDone=java.util.concurrent.CountDownLatch(1)
+ val liveOwner=Thread{check(MaintenanceLock.tryAcquire("live-owner"));liveReady.countDown();liveDone.await();MaintenanceLock.release("live-owner")}
+ liveOwner.start();check(liveReady.await(2,java.util.concurrent.TimeUnit.SECONDS))
+ check(MaintenanceLock.forceReleaseStale(10*60_000L)==null);check(MaintenanceLock.holder()=="live-owner")
+ liveDone.countDown();liveOwner.join();check(MaintenanceLock.isFree())
  // 2.8.3 pos-AI-Studio: decoder UTF-8 REPLACE, prompt bash, CTRL toggle
  val dec=Utf8StreamDecoder()
  val inv=dec.decode(byteArrayOf(0x61,0xFF.toByte(),0x62),3)
@@ -476,8 +506,21 @@ fun apkBuildTests(){
  check(TerminalPrompt.manualReady("root@localhost:~# "))
  check(TerminalPrompt.manualReady("user@host:/root/workspace$ "))
  check(TerminalPrompt.manualReady("\u001B[38;5;208mALFORGE\u001B[0m \u001B[36m~\u001B[0m ❯ "))
- check(!TerminalPrompt.manualReady("baixando pacotes..."))
- check(TerminalPrompt.agentReady("Welcome to Claude Code"));check(!TerminalPrompt.agentReady("pensando"))
+ check(!TerminalPrompt.manualReady("ALFORGE ~/workspace ❯\nbaixando pacotes..."));check(!TerminalPrompt.agentReady("Claude Code\nresposta parcial"))
+ check(!TerminalPrompt.agentReady("Welcome to Claude Code"));check(!TerminalPrompt.agentReady("pensando"))
+ check(TerminalPrompt.agentReady("resposta\n❯ \nbypass permissions on"));check(!TerminalPrompt.agentReady("❯ antigo\nl1\nl2\nl3\nl4\nstreaming..."))
+ check(TerminalPrompt.agentReady("\u001B[?25l\u001B[38;5;208m❯\u001B[0m"))
+ val ub=("a".repeat(12287)+"é"+"b".repeat(100)).toByteArray();val ue=Utf8Chunks.chunkEnd(ub,0,12288);check(ue==12287);check(String(ub,0,ue).endsWith("a"));check(String(ub,ue,ub.size-ue).startsWith("é"))
+ check(!SetupDownloads.captivePortal(404,"text/html"));check(!SetupDownloads.captivePortal(403,"text/html; charset=UTF-8"));check(SetupDownloads.captivePortal(200,"text/html"));check(!SetupDownloads.captivePortal(200,"application/x-xz"))
  val ctrl2=TerminalCtrl();check(ctrl2.toggle("agent"));check(ctrl2.isArmed("agent"));check(!ctrl2.toggle("agent"));check(!ctrl2.isArmed("agent"))
  ctrl2.arm("manual");check(ctrl2.consume("manual","l")=="\u000C");check(!ctrl2.isArmed("manual"))
+ // ServiceBusy: servico nao morre com sessao/loja/manutencao; assets nao segura
+ check(!ServiceBusy.busy(false,false,"encerrada","encerrada",null,false))
+ check(!ServiceBusy.busy(false,false,null,null,"assets",false))
+ check(ServiceBusy.busy(true,false,null,null,null,false))
+ check(ServiceBusy.busy(false,false,"iniciando",null,null,false))
+ check(ServiceBusy.busy(false,false,null,"manutencao",null,false))
+ check(ServiceBusy.busy(false,false,null,null,"loja-jdk",false))
+ check(ServiceBusy.busy(false,false,null,null,"setup",false))
+ check(ServiceBusy.busy(false,false,null,null,null,true))
 }

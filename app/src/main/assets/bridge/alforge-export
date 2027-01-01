@@ -1,0 +1,10 @@
+#!/bin/sh
+[ "$#" -eq 1 ] || { echo 'Uso: alforge-export /root/workspace/arquivo'; exit 2; }
+path=$1
+case "$path" in /root/*) ;; *) echo '[ALFORGE] O arquivo precisa estar dentro de /root.'; exit 2;; esac
+[ -f "$path" ] || { echo '[ALFORGE] Arquivo nao encontrado.'; exit 1; }
+mkdir -p /root/.alforge-bridge || exit 1
+req="export-$(date +%s)-$$.req"
+printf '%s\n' "$path" > "/root/.alforge-bridge/$req.tmp" || exit 1
+mv -f "/root/.alforge-bridge/$req.tmp" "/root/.alforge-bridge/$req" || exit 1
+echo '[ALFORGE] O app vai perguntar se deseja mandar o arquivo para Downloads.'

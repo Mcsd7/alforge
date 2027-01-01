@@ -15,6 +15,31 @@ class SetupManager(private val context:Context, private val emit:(String)->Unit,
     fun cancel(){cancelled.set(true)}
     fun restart():Boolean { if(running.get())return false; if(!MaintenanceLock.tryAcquire("restart"))return false; try{return restartLocked()}finally{MaintenanceLock.release("restart")} }
     private fun restartLocked():Boolean { cancel(); fun writable(f:File){ if(java.nio.file.Files.isSymbolicLink(f.toPath()))return; if(!f.exists())return; if(f.isDirectory)f.listFiles()?.forEach(::writable); f.setWritable(true,true);f.setExecutable(true,true) }; writable(root);writable(dir);val a=!root.exists()||FilesCore.deleteEntry(root);val b=!dir.exists()||FilesCore.deleteEntry(dir);if(a&&b)File(context.filesDir,"setup.done").delete();File(context.filesDir,"proot-tmp").let{if(it.exists())FilesCore.deleteEntry(it)};File(context.filesDir,"versions.txt").delete();return a&&b&&!root.exists()&&!dir.exists() }
+    /** Reparo dirigido SO do Claude Code (sessao/Nova sessao): religa via
+     *  install.cjs oficial se o nativo existe; senao reinstala so ele
+     *  reusando tarball em cache com hash valido. Dados/chaves/projetos
+     *  intactos. Retorna true se ficou valido. */
+    fun repairClaude():Boolean {
+        if(GuestFs.claudeValid(root)){runCatching{ensureClaudeLink()};return true}
+        if(!MaintenanceLock.tryAcquire("reparo-claude"))error("Outra manutencao em execucao (${MaintenanceLock.holder()}); aguarde terminar.")
+        try{
+            cancelled.set(false);dir.mkdirs();ProotRuntime.unpack(context)
+            GuestFs.repairStructure(root)
+            if(GuestFs.claudeValid(root)){ensureClaudeLink();return true}
+            val nativeOk=GuestFs.elfValid(GuestFs.guestFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code-linux-arm64/claude"),1_000_000)
+            if(nativeOk&&GuestFs.isFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/install.cjs")){
+                emit("Binario nativo presente; religando com install.cjs oficial...\n")
+                runCatching{runProot("node /usr/local/lib/node_modules/@anthropic-ai/claude-code/install.cjs")}
+                GuestFs.repairStructure(root);runCatching{ensureClaudeLink()}
+                val v=runCapture("claude --version",tolerant=true)
+                if(GuestFs.claudeValid(root)&&CommandOutput.claudeVersion(v,"2.1.357")!=null){File(dir,"claude.ok").writeText("ok");emit("Claude Code reparado sem baixar nada.\n");return true}
+            }
+            emit("Reinstalando so o Claude Code (reusa cache valido; dados e chaves intactos)...\n")
+            requireSpace(600_000_000L,"reparar Claude Code",File(dir,"claude-code.tgz"),File(dir,"claude-code-linux-arm64.tgz"),File(root,"usr/local/lib/node_modules/@anthropic-ai"))
+            installClaude()
+            return GuestFs.claudeValid(root)
+        }finally{MaintenanceLock.release("reparo-claude")}
+    }
     fun run(){if(!MaintenanceLock.tryAcquire("setup"))error("Outra manutencao em execucao (${MaintenanceLock.holder()}); aguarde terminar.");try{runLocked()}finally{MaintenanceLock.release("setup")} }
     private fun runLocked(){if(!running.compareAndSet(false,true))error("Setup ja esta em execucao");try{cancelled.set(false);dir.mkdirs();ProotRuntime.unpack(context)
         // Auto-cura: componente valido sem marcador ganha o marcador de volta;
@@ -34,8 +59,8 @@ class SetupManager(private val context:Context, private val emit:(String)->Unit,
         // antes de qualquer comando capturado ler o shell de login.
         if(File(root,"etc/os-release").isFile)cosmetic{writeShellRc()}
         cleanupBeforeClaude(repair)
-        if(SetupDecision.needsRootfs(File(dir,"rootfs.ok").isFile,GuestFs.isFile(root,"/etc/os-release"))){requireSpace(650_000_000L,"baixar e extrair Debian",File(dir,"rootfs.tar.xz"),File(dir,"rootfs.tar.xz.part"),root);val (rootUrl,rootSha)=resolveRootfs();val f=fetch("rootfs.tar.xz",rootUrl,rootSha);if(java.nio.file.Files.isSymbolicLink(root.toPath()))java.nio.file.Files.delete(root.toPath());root.mkdirs();progress("Extraindo Debian",0,0);XZInputStream(f.inputStream()).use{TarReader.extract(it,root,0){progress("Extraindo Debian",it,0)}};File(dir,"rootfs.ok").writeText(rootSha)}
-        if(!GuestFs.nodeValid(root)||!File(dir,"node.ok").exists()||File(dir,"node.ok").readText().trim().let{Regex("^[0-9a-f]{64}$").matches(it)&&it!=NODE_SHA}){requireSpace(250_000_000L,"baixar e extrair Node.js",File(dir,"node.tar.xz"),File(dir,"node.tar.xz.part"),File(root,"usr/local/lib/node_modules"),File(root,"usr/local/bin/node"));val f=fetch("node.tar.xz",NODE_URL,NODE_SHA);val usr=ConfinedFs.ensureDir(root,"/usr/local")?:error("Destino do Node inseguro");progress("Extraindo Node.js",0,0);XZInputStream(f.inputStream()).use{TarReader.extract(it,usr,1){progress("Extraindo Node.js",it,0)}};File(dir,"node.ok").writeText(NODE_SHA)}
+        if(SetupDecision.needsRootfs(File(dir,"rootfs.ok").isFile,GuestFs.isFile(root,"/etc/os-release"))){requireSpace(650_000_000L,"baixar e extrair Debian",File(dir,"rootfs.tar.xz"),File(dir,"rootfs.tar.xz.part"),root);val (rootUrl,rootSha)=resolveRootfs();val f=fetch("rootfs.tar.xz",rootUrl,rootSha);if(java.nio.file.Files.isSymbolicLink(root.toPath()))java.nio.file.Files.delete(root.toPath());root.mkdirs();progress("Extraindo Debian",0,0);XZInputStream(java.io.BufferedInputStream(f.inputStream(),65536)).use{TarReader.extract(it,root,0){progress("Extraindo Debian",it,0)}};File(dir,"rootfs.ok").writeText(rootSha)}
+        if(!GuestFs.nodeValid(root)||!File(dir,"node.ok").exists()||File(dir,"node.ok").readText().trim().let{Regex("^[0-9a-f]{64}$").matches(it)&&it!=NODE_SHA}){requireSpace(250_000_000L,"baixar e extrair Node.js",File(dir,"node.tar.xz"),File(dir,"node.tar.xz.part"),File(root,"usr/local/lib/node_modules"),File(root,"usr/local/bin/node"));val f=fetch("node.tar.xz",NODE_URL,NODE_SHA);val usr=ConfinedFs.ensureDir(root,"/usr/local")?:error("Destino do Node inseguro");progress("Extraindo Node.js",0,0);XZInputStream(java.io.BufferedInputStream(f.inputStream(),65536)).use{TarReader.extract(it,usr,1){progress("Extraindo Node.js",it,0)}};File(dir,"node.ok").writeText(NODE_SHA)}
         if(!GuestFs.atomicValid(root)){requireSpace(40_000_000L,"instalar libatomic");val f=fetch("atomic.deb",ATOMIC_URL,ATOMIC_SHA);extractDeb(f,root,"libatomic");postFiles();File(dir,"atomic.ok").writeText(ATOMIC_SHA)}
         cleanupBeforeClaude(repair)
         if(forceClaude||!GuestFs.claudeValid(root)){emit("Claude Code ausente/quebrado (${GuestFs.diagnose(root).filter{it.contains("claude")||it.contains("cli-wrapper")}.joinToString("; ").ifBlank{"atualizacao forcada"}}); baixando e reinstalando so ele (170 MB)\n");requireSpace(600_000_000L,"baixar e instalar Claude Code",File(dir,"claude-code.tgz"),File(dir,"claude-code-linux-arm64.tgz"),File(root,"usr/local/lib/node_modules/@anthropic-ai"));installClaude()}
@@ -231,6 +256,30 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
         "claude"->GuestFs.exists(root,"/usr/local/bin/claude")
         else->false
     } }
+    fun codexInstalled():Boolean=File(root,"usr/local/lib/codex/bin/codex").length()>1_000_000&&File(dir,"codex.ok").isFile
+    fun removeCodex():Boolean{
+        if(running.get()||!MaintenanceLock.tryAcquire("codex-remover"))return false
+        try{if(running.get())return false;val a=ConfinedFs.delete(root,"/usr/local/lib/codex");val b=ConfinedFs.delete(root,"/usr/local/bin/codex");File(dir,"codex.ok").delete();return a&&b}finally{MaintenanceLock.release("codex-remover")}
+    }
+    fun installCodex(){
+        if(!MaintenanceLock.tryAcquire("codex"))error("Outra manutencao em execucao (${MaintenanceLock.holder()}); aguarde terminar.")
+        try {
+            if(!running.compareAndSet(false,true))error("Outra instalacao em execucao")
+            try {
+                cancelled.set(false);dir.mkdirs();ProotRuntime.unpack(context)
+                requireSpace(700_000_000L,"instalar Codex",File(dir,"codex.tgz"),File(dir,"codex.tgz.part"),File(root,"usr/local/lib/codex"))
+                val f=fetchFallback("codex.tgz",CodexPin.URLS,CodexPin.SHA256)
+                File(dir,"codex.ok").delete();ConfinedFs.delete(root,"/usr/local/lib/codex")
+                val dest=ConfinedFs.ensureDir(root,"/usr/local/lib/codex")?:error("Destino do Codex inseguro")
+                GZIPInputStream(BufferedInputStream(f.inputStream())).use{TarReader.extract(it,dest,3){progress("Extraindo Codex",it,CodexPin.EXTRACTED_BYTES)}}
+                linkBin("codex","../lib/codex/bin/codex")
+                for(p in listOf("/usr/local/lib/codex/bin/codex","/usr/local/lib/codex/bin/codex-code-mode-host","/usr/local/lib/codex/codex-path/rg","/usr/local/lib/codex/codex-resources/bwrap")) check(ConfinedFs.chmod(root,p,executable=true)){"Nao foi possivel habilitar executavel do Codex: $p"}
+                val v=runCapture("/usr/local/bin/codex --version",tolerant=true)
+                if(!v.contains(CodexPin.VERSION))error("Codex instalado, mas a versao nao confere: ${CommandOutput.clean(v).take(300)}")
+                File(dir,"codex.ok").writeText(CodexPin.VERSION);f.delete();emit("Codex ${CodexPin.VERSION} instalado.\n")
+            } finally { running.set(false) }
+        } finally { MaintenanceLock.release("codex") }
+    }
     private fun linkBin(name:String,target:String){check(ConfinedFs.replaceSymlink(root,"/usr/local/bin/$name",target)){"Nao foi possivel criar link $name"}}
     private fun extractZip(file:File,guestDest:String,strip:Int,label:String){ConfinedFs.ensureDir(root,guestDest);java.util.zip.ZipInputStream(BufferedInputStream(file.inputStream())).use{z->var e=z.nextEntry;var done=0L;while(e!=null){val parts=e.name.split("/").filter{it.isNotEmpty()&&it!="."};if(parts.size>strip&&!parts.contains("..")&&parts.none{it.any{c->c.isISOControl()}}){val guest=guestDest+"/"+parts.drop(strip).joinToString("/");if(e.isDirectory)ConfinedFs.ensureDir(root,guest) else check(ConfinedFs.copyAtomic(root,guest,z,parts.last() in listOf("gradle","java","javac"))){"Extracao recusada (caminho inseguro): $guest"}};done+=e.size.coerceAtLeast(0);progress(label,done,file.length()*4);e=z.nextEntry}}}
     fun installOptional(id:String){
@@ -301,6 +350,8 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
         if(GuestFs.isFile(root,"/usr/lib/p7zip/7z.so"))ConfinedFs.replaceSymlink(root,"/usr/lib/aarch64-linux-gnu/7z.so","../p7zip/7z.so")
         ConfinedFs.ensureDir(root,"/usr/local/bin")
         context.assets.open("apkbuild/alforge-build.sh").use{input->check(ConfinedFs.copyAtomic(root,"/usr/local/bin/alforge-build",input,true)){"Destino do alforge-build inseguro"}}
+        for(name in listOf("alforge-agent","alforge-manual","alforge-export")) context.assets.open("bridge/$name").use{input->check(ConfinedFs.copyAtomic(root,"/usr/local/bin/$name",input,true)){"Destino do $name inseguro"}}
+        ensureBridgeInstructions()
         for(rel in listOf("AndroidManifest.xml","LEIA-ME.txt","res/values/strings.xml","src/com/exemplo/meuapp/MainActivity.java")){
             context.assets.open("apkbuild/template/$rel").use{input->check(ConfinedFs.copyAtomic(root,"/usr/local/share/alforge/template/$rel",input)){"Destino do template inseguro"}}
         }
@@ -347,11 +398,58 @@ case $- in *i*) echo -e "\e[38;5;208mALFORGE\e[0m terminal manual (bash) — dig
     }.getOrElse{ emit("Aviso: nao resolvi a build nova do Debian (${it.message}); usando fallback datado.\n"); ROOT_URL to ROOT_SHA }
     private fun fetchText(url:String):String {
         val c=(java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply{connectTimeout=15000;readTimeout=15000;instanceFollowRedirects=false;setRequestProperty("User-Agent","Alforge/2.9.4")}
-        try{check(c.responseCode in 200..299){"HTTP ${c.responseCode} em $url"};return c.inputStream.use{it.readBytes().toString(Charsets.UTF_8)}}finally{c.disconnect()}
+        try{check(c.responseCode in 200..299){"Baixando lista Debian: servidor respondeu HTTP ${c.responseCode}. Toque em Tentar novamente ou atualize o ALFORGE."};return c.inputStream.use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);var total=0;while(true){val n=input.read(buf);if(n<0)break;total+=n;if(total>2*1024*1024)throw java.io.IOException("Resposta excede 2 MB");out.write(buf,0,n)};out.toByteArray().toString(Charsets.UTF_8)}}finally{c.disconnect()}
     }
-    private fun fetch(name:String,url:String,sha:String,algorithm:String="SHA-256"):File {val f=File(dir,name);val hash=if(algorithm=="SHA-512")SetupDownloads::sha512 else SetupDownloads::sha256;if(f.exists()&&runCatching{hash(f).equals(sha,true)}.getOrDefault(false))return f;val part=File(dir,"$name.part");if(part.exists()&&runCatching{hash(part).equals(sha,true)}.getOrDefault(false)){if(SetupDownloads.publishPart(part,f))return f};SetupDownloads.download(url,File(dir,"$name.part"),sha,{a,b->progress("Baixando ${if(name=="rootfs.tar.xz")"Debian" else if(name=="node.tar.xz")"Node.js" else if(name=="atomic.deb")"libatomic" else if(name=="python.tar.gz")"Python" else if(name.endsWith(".deb"))name.removeSuffix(".deb") else if(name=="r8.jar")"d8 (R8)" else if(name=="platform-30.zip")"Android platform (android.jar)" else "Claude Code"}",a,b)},{cancelled.get()},algorithm);if(!SetupDownloads.publishPart(File(dir,"$name.part"),f))error("Nao foi possivel publicar download $name");return f}
-    private fun extractDeb(file:File,dest:File,label:String){var found=false;DataInputStream(BufferedInputStream(file.inputStream())).use{d->val magic=ByteArray(8);d.readFully(magic);check(String(magic)=="!<arch>\n"){"DEB ar invalido (${file.name})"};while(true){val h=ByteArray(60);try{d.readFully(h)}catch(_:EOFException){break};val name=String(h,0,16).trim().removeSuffix("/");val size=String(h,48,10).trim().toLongOrNull()?:error("DEB com tamanho invalido (${file.name})");check(size>=0){"DEB com tamanho negativo (${file.name})"};if(name=="data.tar.xz"||name=="data.tar.gz"){progress("Extraindo $label",0,0);val raw=NonClosingInput(d);val input=if(name.endsWith(".gz"))GZIPInputStream(BufferedInputStream(raw)) else XZInputStream(raw);input.use{TarReader.extract(it,dest){progress("Extraindo $label",it,0)}};found=true;break};skipExact(d,size);if(size%2L!=0L&&d.read()<0)throw EOFException("DEB desalinhado (${file.name})")}};check(found){"DEB sem data.tar (${file.name})"}}
+    /** Tenta cada espelho; DNS/host fora do ar cai pro proximo. Hash pinado
+     *  e o mesmo em todos, entao espelho adulterado nao passa. */
+    private fun fetchFallback(name:String,urls:List<String>,sha:String):File {
+        var last:Exception?=null
+        for((i,url) in urls.withIndex()){
+            try{return fetch(name,url,sha)}catch(e:Exception){
+                if(cancelled.get())throw e
+                last=e;emit("Aviso: download de $name falhou em ${java.net.URL(url).host} (${e.message}); ${if(i<urls.lastIndex)"tentando espelho..." else "sem mais espelhos."}\n")
+            }
+        }
+        val host=last?.message.orEmpty()
+        if(host.contains("Unable to resolve host",true)||host.contains("No address associated",true))
+            error("Sem DNS/internet pra baixar o Codex. Confira a conexao (troque Wi-Fi/dados, desligue DNS privado/VPN se tiver) e toque em Codex de novo.")
+        throw last?:error("Download do Codex falhou")
+    }
+    private fun fetch(name:String,url:String,sha:String,algorithm:String="SHA-256"):File {
+        val f=File(dir,name);val hash=if(algorithm=="SHA-512")SetupDownloads::sha512 else SetupDownloads::sha256
+        if(f.exists()&&runCatching{hash(f).equals(sha,true)}.getOrDefault(false))return f
+        val part=File(dir,"$name.part")
+        if(part.exists()&&runCatching{hash(part).equals(sha,true)}.getOrDefault(false)){if(SetupDownloads.publishPart(part,f))return f}
+        val step=when { name=="rootfs.tar.xz"->"Debian";name=="node.tar.xz"->"Node.js";name=="atomic.deb"->"libatomic";name=="python.tar.gz"->"Python";name.endsWith(".deb")->name.removeSuffix(".deb");name=="r8.jar"->"d8 (R8)";name=="platform-30.zip"->"Android platform (android.jar)";name=="codex.tgz"->"Codex";else->"Claude Code" }
+        val progressName="Baixando $step"
+        fun downloadAt(target:String){SetupDownloads.download(target,part,sha,{a,b->progress(progressName,a,b)},{cancelled.get()},algorithm)}
+        var last:Exception?=null
+        val urls=listOf(url)+if(name.endsWith(".deb"))SetupDownloads.debAlternatives(url) else emptyList()
+        for((i,target) in urls.withIndex())try{downloadAt(target);last=null;break}catch(e:Exception){if(cancelled.get())throw e;last=e
+            val m=e.message.orEmpty();val mirrorWorth=m.contains("HTTP 404")||m.contains("HTTP 403")||m.contains("Unable to resolve host",true)||m.contains("No address associated",true)
+            if(i<urls.lastIndex&&mirrorWorth)emit("Aviso: $step ($name) indisponivel no servidor; tentando espelho Debian verificado pelo mesmo SHA-256.\n") else break
+        }
+        if(last!=null){val detail=last.message.orEmpty();val friendly="Baixando $step ($name): $detail. Toque em Tentar novamente ou atualize o ALFORGE."
+            recordSetupError("Baixando $step ($name)",friendly);throw java.io.IOException(friendly,last)}
+        if(!SetupDownloads.publishPart(part,f))error("Baixando $step ($name): nao foi possivel publicar o arquivo. Toque em Tentar novamente.")
+        return f
+    }
+    private fun recordSetupError(stage:String,message:String){runCatching{val stamp=java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'",java.util.Locale.US).apply{timeZone=java.util.TimeZone.getTimeZone("UTC")}.format(java.util.Date());File(context.filesDir,"last-error.txt").writeText("$stamp | $stage | ${message.take(500)}")}}
+
+    private fun extractDeb(file:File,dest:File,label:String){var found=false;DataInputStream(BufferedInputStream(file.inputStream())).use{d->val magic=ByteArray(8);d.readFully(magic);check(String(magic)=="!<arch>\n"){"DEB ar invalido (${file.name})"};while(true){val h=ByteArray(60);try{d.readFully(h)}catch(_:EOFException){break};val name=String(h,0,16).trim().removeSuffix("/");val size=String(h,48,10).trim().toLongOrNull()?:error("DEB com tamanho invalido (${file.name})");check(size>=0){"DEB com tamanho negativo (${file.name})"};if(name=="data.tar.xz"||name=="data.tar.gz"){progress("Extraindo $label",0,0);val raw=NonClosingInput(d);val input=if(name.endsWith(".gz"))GZIPInputStream(BufferedInputStream(raw)) else XZInputStream(java.io.BufferedInputStream(raw,65536));input.use{TarReader.extract(it,dest){progress("Extraindo $label",it,0)}};found=true;break};skipExact(d,size);if(size%2L!=0L&&d.read()<0)throw EOFException("DEB desalinhado (${file.name})")}};check(found){"DEB sem data.tar (${file.name})"}}
     private fun postFiles(){runCatching{writeApkBuildAssets()};ConfinedFs.ensureDir(root,"/etc");for(n in arrayOf("resolv.conf","hosts")){val guest="/etc/$n";val f=GuestFs.guestFile(root,guest);if(f!=null&&f.isFile&&!java.nio.file.Files.isSymbolicLink(f.toPath()))continue;check(ConfinedFs.writeTextAtomic(root,guest,if(n=="hosts")"127.0.0.1 localhost\n::1 localhost\n" else "nameserver 1.1.1.1\nnameserver 8.8.8.8\n")){"Nao foi possivel escrever $guest"}};ConfinedFs.ensureDir(root,"/root/workspace")}
+    private fun ensureBridgeInstructions(){
+        val text="""# Instrucoes ALFORGE
+
+Este workspace e compartilhado por Claude Code e Codex.
+Use alforge-agent codex "prompt" ou alforge-agent claude "prompt" para chamar o outro agente.
+Use alforge-manual "comando" para enviar um comando a aba Manual e alforge-export /root/workspace/arquivo para pedir exportacao em Downloads.
+O agente tem acesso total ao Linux do app. O proot NAO e uma sandbox.
+Ao criar ou compilar um arquivo final, ofereca alforge-export para entrega em Downloads.
+Limite a ponte a 2 rodadas; nao crie chamadas recursivas adicionais.
+"""
+        ConfinedFs.ensureDir(root,"/root/workspace");for(path in listOf("/root/workspace/AGENTS.md","/root/workspace/CLAUDE.md")) if(!ConfinedFs.existsNoFollow(root,path)) ConfinedFs.writeTextAtomic(root,path,text)
+    }
     private fun skipExact(d:InputStream,n:Long){var left=n;while(left>0){val x=d.skip(left);if(x>0)left-=x else {if(d.read()<0)throw EOFException("DEB truncado");left--}}}
     private fun command(vararg args:String):Process {val bin=File(context.filesDir,"bin");val p=ProcessBuilder(*args).directory(context.filesDir).redirectErrorStream(true);p.environment().putAll(ProotRuntime.env(context,bin).associate{it.substringBefore("=") to it.substringAfter("=")});return p.start()}
     private fun runProot(cmd:String){val bin=ProotRuntime.unpack(context);val work=context.getSharedPreferences("app",Context.MODE_PRIVATE).getString("workdir","/root/workspace")?:"/root/workspace";val p=command(*ProotRuntime.argv(context,bin,root,work,cmd));val reader=Thread{p.inputStream.bufferedReader().useLines{lines->lines.forEach{val l=CommandOutput.clean(it);if(l.isNotBlank())emit(l+"\n")}}};reader.start();if(!p.waitFor(600,java.util.concurrent.TimeUnit.SECONDS)){p.destroyForcibly();error("Comando excedeu 600 s: $cmd")};reader.join(5000);if(p.exitValue()!=0)error("Comando falhou (exit ${p.exitValue()})")}

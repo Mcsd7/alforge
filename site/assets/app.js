@@ -26,7 +26,7 @@
      Se a API falhar (rate limit etc.), fica o ultimo numero salvo. */
   var blocos = document.querySelectorAll('[data-downloads]');
   if (blocos.length) {
-    var EMBUTIDO = 466;
+    var EMBUTIDO = 1202;
     var atual = EMBUTIDO;
     var mostrar = function (total) {
       if (typeof total !== 'number' || !isFinite(total) || total <= 0) { return; }

@@ -32,3 +32,9 @@ __pycache__/
 
 # Nomes internos
 nomes-*.md
+
+# Harness x86_64 local (rootfs/downloads gerados)
+tests/harness/rootfs/
+tests/harness/downloads/
+tests/harness/.state/
+tests/device-suite/runs/

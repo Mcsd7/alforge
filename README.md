@@ -12,9 +12,9 @@ celular: **Linux Debian 12 real** (proot embarcado), terminal do agente de IA,
 terminal manual, loja de ferramentas, gerenciador de arquivos e IDE leve.
 Foi feito e testado num celular fraco de verdade — Galaxy A07, 4 GB de RAM.
 
-> **Versão pública atual: 2.9.4** — compilador de APK dentro do app,
-> correções de segurança e de usabilidade sobre a 2.6.6 (a última aprovada
-> em teste completo no Galaxy A07 do autor). O que está lançado é sempre o
+> **Versão pública atual: 2.11.3** — rolagem dentro do agente (Claude e
+> Codex), conversa preservada, copiar por arrasto, Codex no app e ponte
+> entre os agentes, testada no Galaxy A07 do autor. O que está lançado é sempre o
 > que está nas [Releases](https://github.com/Mcsd7/alforge/releases).
 
 ## Como funciona
@@ -89,8 +89,8 @@ oficialmente pela Anthropic e pode quebrar em atualizações do Claude Code.
 
 1. Baixe o APK mais recente em
    [Releases](https://github.com/Mcsd7/alforge/releases) ou pelo site.
-   SHA-256 do APK público 2.9.4 (`Alforge-2.9.4.apk`, 1.268.747 bytes):
-   `89081cbab000ccc18f7a79d0dbcb4dd63ec33e981a5cce6f7f707d383e3c84da`
+   SHA-256 do APK público 2.11.3 (`Alforge-2.11.3.apk`, 1.318.201 bytes):
+   `f01a422625d761a88f00d3034f7aef422458c5d82f88b61d85dc99daf8fff937`
 2. Instale permitindo "instalar apps desconhecidos" para o app usado no
    download. Requisitos: Android 8+ (API 26), processador ARM64.
 3. Garanta ~2,5 GB livres (o ambiente instalado ocupa ~1 GB; mais conforme as

@@ -1,0 +1,10 @@
+#!/bin/sh
+[ "$#" -eq 1 ] || { echo 'Uso: alforge-manual "comando"'; exit 2; }
+dir=/root/.alforge-bridge
+mkdir -p "$dir" || exit 1
+case "$1" in *"
+"*|*"$(printf '\r')"*) echo '[ALFORGE] Comando de uma linha so.'; exit 2;; esac
+req="manual-$(date +%s)-$$.req"
+printf '%s\n' "$1" > "$dir/$req.tmp" || exit 1
+mv -f "$dir/$req.tmp" "$dir/$req" || exit 1
+echo '[ALFORGE] Comando enviado para confirmacao no app.'

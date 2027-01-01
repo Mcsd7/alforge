@@ -8,6 +8,24 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 
 object SetupDownloads {
+    fun debAlternatives(url:String):List<String> {
+        val security=url.startsWith("https://deb.debian.org/debian-security/")
+        if(!security&&!url.startsWith("https://deb.debian.org/debian/"))return emptyList()
+        val path=if(security)url.substringAfter("https://deb.debian.org/debian-security/") else url.substringAfter("https://deb.debian.org/debian/")
+        val repo=if(security)"debian-security" else "debian"
+        val mirrors=listOf("https://ftp.debian.org/$repo/$path","https://archive.debian.org/$repo/$path")
+        val snapshots=listOf("20261201T000000Z","20250101T000000Z","20240101T000000Z").map{ "https://snapshot.debian.org/archive/$repo/$it/$path" }
+        return (mirrors+snapshots).distinct()
+    }
+    fun stripAnsi(s:String):String=Regex("\\u001B(?:\\[[0-?]*[ -/]*[@-~]|\\][^\\u0007]*(?:\\u0007|\\u001B\\\\)|[@-_])|[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]").replace(s,"")
+    fun versionParts(tag:String):List<Int>?=Regex("(?:^|[^0-9])(\\d+(?:\\.\\d+){1,3})").find(tag)?.groupValues?.get(1)?.split('.')?.mapNotNull{it.toIntOrNull()}
+    fun compareVersions(a:String,b:String):Int { val x=versionParts(a)?:return 0;val y=versionParts(b)?:return 0;for(i in 0 until maxOf(x.size,y.size)){val d=(x.getOrElse(i){0}).compareTo(y.getOrElse(i){0});if(d!=0)return d};return 0 }
+    fun replayRequired(pageIsNew:Boolean,hasTerminalContent:Boolean)=pageIsNew||!hasTerminalContent
+    fun diagnostic(version:String,vc:Int,android:String,device:String,provider:String,model:String,agent:String,setup:Boolean,lastError:String,free:String,session:String)=
+        "ALFORGE $version (vc$vc) • Android $android • $device • $provider/$model • agente $agent • setup ${if(setup)"pronto" else "pendente"} • livre $free • sessão $session"+(if(lastError.isBlank())"" else "\nÚltimo erro: $lastError")
+    fun isHtmlContentType(value:String?):Boolean=value?.substringBefore(';')?.trim()?.equals("text/html",true)==true
+    /** Portal cativo so em sucesso HTTP: 404/403 text/html e erro real do servidor. */
+    fun captivePortal(status:Int,contentType:String?):Boolean=status in 200..299&&isHtmlContentType(contentType)
     fun validContentRange(header:String?,offset:Long):Boolean { if(offset<0)return false;val m=Regex("^bytes (\\d+)-(\\d+)/(\\d+|\\*)$").matchEntire(header?.trim()?:return false)?:return false;val start=m.groupValues[1].toLongOrNull()?:return false;val end=m.groupValues[2].toLongOrNull()?:return false;val total=m.groupValues[3];return start==offset&&end>=start&&(total=="*"||(total.toLongOrNull()?.let{it>end}==true)) }
     fun publishPart(part:File,dest:File):Boolean { if(!part.isFile||part.length()==0L)return false; dest.parentFile?.mkdirs();val size=part.length();return runCatching{Files.move(part.toPath(),dest.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);dest.isFile&&dest.length()==size}.getOrDefault(false) }
     fun shouldAppend(offset:Long,status:Int)=offset>0 && status==206
@@ -15,7 +33,7 @@ object SetupDownloads {
     fun sha256(file: File): String = digest(file,"SHA-256")
     fun sha512(file: File): String = digest(file,"SHA-512")
     private fun digest(file:File,algorithm:String):String { val md=MessageDigest.getInstance(algorithm); file.inputStream().use { i -> val b=ByteArray(65536); while(true){val n=i.read(b);if(n<0)break;md.update(b,0,n)} }; return md.digest().joinToString(""){ "%02x".format(it) } }
-    fun download(url:String, part:File, expected:String, progress:(Long,Long)->Unit={_,_->}, cancelled:()->Boolean={false}, algorithm:String="SHA-256") { part.parentFile?.mkdirs();val sidecar=File(part.parentFile,part.name+".meta");val tag="$url\n$expected";if(part.exists()&&(!sidecar.isFile||runCatching{sidecar.readText()!=tag}.getOrDefault(true)))part.delete();runCatching{sidecar.writeText(tag)};var failure:Exception?=null;repeat(4){attempt->if(cancelled())throw InterruptedIOException("Download cancelado");var c:HttpURLConnection?=null;try{val offset=if(part.exists())part.length()else 0L;c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=20000;readTimeout=60000;setRequestProperty("User-Agent","Alforge/2.9.4");if(offset>0)setRequestProperty("Range","bytes=$offset-");connect()};val code=c.responseCode;if(shouldResetAfter416(offset,code)){part.delete();throw IOException("Servidor recusou retomada; reiniciando download")};if(code !in 200..299)throw IOException(if(code==404||code==403)"HTTP $code: arquivo nao esta mais no servidor (versao pinada saiu do ar). Atualize o ALFORGE e tente de novo." else "HTTP $code");val append=shouldAppend(offset,code);if(append&&!validContentRange(c.getHeaderField("Content-Range"),offset)){part.delete();throw IOException("Content-Range invalido; reiniciando download")};if(offset>0&&!append)part.delete();val total=(c.getHeaderField("Content-Length")?.toLongOrNull()?:-1L)+(if(append)offset else 0L);c.inputStream.use{input->FileOutputStream(part,append).use{out->val b=ByteArray(65536);while(true){if(cancelled())throw InterruptedIOException("Download cancelado");val n=input.read(b);if(n<0)break;out.write(b,0,n);progress(part.length(),total)};out.fd.sync()}};if(!digest(part,algorithm).equals(expected,true)){part.delete();sidecar.delete();throw IOException("$algorithm invalido (arquivo do servidor nao confere; nao vou baixar de novo)")};sidecar.delete();return}catch(e:Exception){failure=e;if(cancelled())throw InterruptedIOException("Download cancelado");if(e.message?.contains("invalido (arquivo")==true||e.message?.startsWith("HTTP 404")==true||e.message?.startsWith("HTTP 403")==true)throw e;if(attempt<3)Thread.sleep(500L shl attempt)}finally{c?.disconnect()}};throw IOException("Download falhou: ${failure?.message}",failure) }
+    fun download(url:String, part:File, expected:String, progress:(Long,Long)->Unit={_,_->}, cancelled:()->Boolean={false}, algorithm:String="SHA-256") { part.parentFile?.mkdirs();val sidecar=File(part.parentFile,part.name+".meta");val tag="$url\n$expected";if(part.exists()&&(!sidecar.isFile||runCatching{sidecar.readText()!=tag}.getOrDefault(true)))part.delete();runCatching{sidecar.writeText(tag)};var failure:Exception?=null;repeat(4){attempt->if(cancelled())throw InterruptedIOException("Download cancelado");var c:HttpURLConnection?=null;try{val offset=if(part.exists())part.length()else 0L;c=(URL(url).openConnection() as HttpURLConnection).apply{connectTimeout=20000;readTimeout=60000;setRequestProperty("User-Agent","Alforge/2.9.0");if(offset>0)setRequestProperty("Range","bytes=$offset-");connect()};val code=c.responseCode;if(shouldResetAfter416(offset,code)){part.delete();throw IOException("Servidor recusou retomada; reiniciando download")};if(code !in 200..299)throw IOException(if(code==404||code==403)"HTTP $code: arquivo nao esta mais no servidor (versao pinada saiu do ar). Atualize o ALFORGE e tente de novo." else "HTTP $code");if(captivePortal(code,c.contentType)){throw IOException("A rede/Wi-Fi retornou uma página de login em vez do arquivo. Conecte-se à rede e tente de novo.")};val append=shouldAppend(offset,code);if(append&&!validContentRange(c.getHeaderField("Content-Range"),offset)){part.delete();throw IOException("Content-Range invalido; reiniciando download")};if(offset>0&&!append)part.delete();val total=(c.getHeaderField("Content-Length")?.toLongOrNull()?:-1L)+(if(append)offset else 0L);c.inputStream.use{input->FileOutputStream(part,append).use{out->val b=ByteArray(65536);while(true){if(cancelled())throw InterruptedIOException("Download cancelado");val n=input.read(b);if(n<0)break;out.write(b,0,n);progress(part.length(),total)};out.fd.sync()}};if(!digest(part,algorithm).equals(expected,true)){part.delete();sidecar.delete();throw IOException("$algorithm invalido (arquivo do servidor nao confere; nao vou baixar de novo)")};sidecar.delete();return}catch(e:Exception){failure=e;if(cancelled())throw InterruptedIOException("Download cancelado");if(e.message?.contains("invalido (arquivo")==true||e.message?.startsWith("HTTP 404")==true||e.message?.startsWith("HTTP 403")==true)throw e;if(attempt<3)Thread.sleep(500L shl attempt)}finally{c?.disconnect()}};throw IOException("Download falhou: ${failure?.message}",failure) }
 }
 
 class OutputHistory(private val capBytes:Int=512*1024){private val chunks=ArrayDeque<Pair<String,Int>>();private var bytes=0
@@ -207,9 +225,17 @@ object GuestFs {
      *  install.cjs NAO e exigido: e script de pos-instalacao, pode sumir
      *  depois de rodar, e exigi-lo fazia instalacao funcional reprovar p/
      *  sempre em loop de reparo (A07 24/12 14:13). Quem roda e o exe. */
+    /** Binario nativo real: pacote linux-arm64 presente OU claude.exe ja
+     *  e a copia integral dele (install.cjs rodou). Placeholder pequeno
+     *  sem o pacote nativo = "native binary not found" na sessao. */
+    fun claudeNativeValid(root:File):Boolean {
+        val exe=guestFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")
+        if(elfValid(exe,10_000_000))return true
+        return elfValid(guestFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code-linux-arm64/claude"),1_000_000)
+    }
     fun claudeValid(root:File):Boolean {
         val exe=guestFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe")?:return false
-        return elfValid(exe,1_000_000)&&isFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs")
+        return elfValid(exe,1_000_000)&&claudeNativeValid(root)&&isFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs")
     }
     /** Node presente e nao-vazio. canExecute() do host NAO decide: no
      *  Android ele pode dar falso negativo (mount/SELinux) p/ binario que
@@ -239,6 +265,7 @@ object GuestFs {
         else if(!exe.canExecute())out.add("claude.exe sem permissao de execucao")
         if(!isFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs"))out.add("cli-wrapper.cjs ausente")
         if(!isFile(root,"/usr/local/lib/node_modules/@anthropic-ai/claude-code/install.cjs"))out.add("install.cjs ausente (nao bloqueia)")
+        if(!claudeNativeValid(root))out.add("binario nativo linux-arm64/claude ausente/quebrado")
         if(!exists(root,"/usr/local/bin/claude"))out.add("link usr/local/bin/claude ausente/quebrado")
         return out
     }
@@ -346,7 +373,7 @@ object GuestFs {
 /** POSIX tar reader with GNU long names and PAX path metadata. Every write stays below dest. */
 object TarReader {
     fun extract(input:InputStream,dest:File,strip:Int=0,progress:(Long)->Unit={}) {
-        val din=DataInputStream(BufferedInputStream(input));val header=ByteArray(512);val pending=mutableListOf<Triple<File,String,Int>>();val dirs=mutableListOf<Pair<File,Int>>();val root=dest.canonicalFile;root.mkdirs();var longName:String?=null;var longLink:String?=null;var local=emptyMap<String,String>();var global=emptyMap<String,String>();var count=0L
+        val din=DataInputStream(BufferedInputStream(input));val header=ByteArray(512);val pending=mutableListOf<Triple<File,String,Int>>();val checkedDirs=HashSet<String>();val dirs=mutableListOf<Pair<File,Int>>();val root=dest.canonicalFile;root.mkdirs();var longName:String?=null;var longLink:String?=null;var local=emptyMap<String,String>();var global=emptyMap<String,String>();var count=0L
         fun str(b:ByteArray,o:Int,n:Int)=String(b,o,n,Charsets.UTF_8).substringBefore('\u0000')
         fun num(b:ByteArray,o:Int,n:Int):Long {if(b[o].toInt() and 0x80!=0){var v=(b[o].toInt() and 0x7f).toLong();for(i in 1 until n)v=(v shl 8) or (b[o+i].toInt() and 255).toLong();return v};val s=String(b,o,n,Charsets.US_ASCII).trim('\u0000',' ');return if(s.isEmpty())0 else s.toLong(8)}
         fun pax(bytes:ByteArray):Map<String,String>{val m=linkedMapOf<String,String>();var at=0;while(at<bytes.size){var space=at;while(space<bytes.size&&bytes[space]!=32.toByte())space++;if(space==bytes.size)break;val len=String(bytes,at,space-at,Charsets.US_ASCII).toIntOrNull()?:break;if(len<=space-at||len>bytes.size-at)break;val recordEnd=at+len;val contentStart=space+1;val contentEnd=if(recordEnd>contentStart&&bytes[recordEnd-1]==10.toByte())recordEnd-1 else recordEnd;val rec=String(bytes,contentStart,contentEnd-contentStart,Charsets.UTF_8);val eq=rec.indexOf('=');if(eq>0)m[rec.substring(0,eq)]=rec.substring(eq+1);at=recordEnd};return m}
@@ -360,11 +387,11 @@ object TarReader {
         // remains the authority for archive paths).
         fun ownerAccess(f:File,dir:Boolean){if(Files.isSymbolicLink(f.toPath()))return;runCatching{val p=Files.getPosixFilePermissions(f.toPath()).toMutableSet();p.add(java.nio.file.attribute.PosixFilePermission.OWNER_READ);p.add(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE);if(dir)p.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);Files.setPosixFilePermissions(f.toPath(),p)}.onFailure{f.setReadable(true,true);f.setWritable(true,true);if(dir)f.setExecutable(true,true)}}
         fun applyMode(f:File,mode:Int,dir:Boolean){if(Files.isSymbolicLink(f.toPath()))return;val p=linkedSetOf<java.nio.file.attribute.PosixFilePermission>();val bits=listOf(0x100,0x80,0x40,0x20,0x10,0x8,0x4,0x2,0x1);val perms=java.nio.file.attribute.PosixFilePermission.values();bits.forEachIndexed{i,b->if(mode and b!=0)p.add(perms[i])};p.add(java.nio.file.attribute.PosixFilePermission.OWNER_WRITE);if(dir)p.add(java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE);runCatching{Files.setPosixFilePermissions(f.toPath(),p)}.getOrElse{f.setReadable(mode and 0x124!=0,false);f.setWritable(true,false);f.setExecutable(dir||mode and 0x49!=0,false)}}
-        fun remove(f:File){runCatching{if(Files.isSymbolicLink(f.toPath())){ownerAccess(f.parentFile?:return,true);f.delete()}else if(f.isDirectory){ownerAccess(f,true);f.listFiles()?.forEach{remove(it)};ownerAccess(f.parentFile?:return,true);f.delete()}else if(f.exists()){ownerAccess(f.parentFile?:return,true);f.setWritable(true,true);f.delete()}}}
-        fun parents(f:File):Boolean{val chain=mutableListOf<File>();var p=f.parentFile;while(p!=null&&p!=root&&p.path.startsWith(root.path+File.separator)){chain.add(p);p=p.parentFile};for(d in chain.asReversed()){val sym=runCatching{Files.isSymbolicLink(d.toPath())}.getOrDefault(false);if(sym){val resolved=runCatching{d.canonicalFile}.getOrNull()?:return false;if(resolved==root||!resolved.path.startsWith(root.path+File.separator))return false;ownerAccess(resolved,true);continue};if(runCatching{d.exists()&&!d.isDirectory}.getOrDefault(false))remove(d);ownerAccess(d.parentFile?:return false,true);if(!runCatching{d.exists()}.getOrDefault(false)&&!runCatching{d.mkdir()}.getOrDefault(false))return false;ownerAccess(d,true)};return true}
+        fun remove(f:File){checkedDirs.removeAll{it==f.path||it.startsWith(f.path+File.separator)};runCatching{if(Files.isSymbolicLink(f.toPath())){ownerAccess(f.parentFile?:return,true);f.delete()}else if(f.isDirectory){ownerAccess(f,true);f.listFiles()?.forEach{remove(it)};ownerAccess(f.parentFile?:return,true);f.delete()}else if(f.exists()){ownerAccess(f.parentFile?:return,true);f.setWritable(true,true);f.delete()}}}
+        fun parents(f:File):Boolean{val key=f.parentFile?.path.orEmpty();if(key.isNotEmpty()&&key in checkedDirs)return true;val chain=mutableListOf<File>();var p=f.parentFile;while(p!=null&&p!=root&&p.path.startsWith(root.path+File.separator)){chain.add(p);p=p.parentFile};var cacheable=true;for(d in chain.asReversed()){val sym=runCatching{Files.isSymbolicLink(d.toPath())}.getOrDefault(false);if(sym){cacheable=false;val resolved=runCatching{d.canonicalFile}.getOrNull()?:return false;if(resolved==root||!resolved.path.startsWith(root.path+File.separator))return false;ownerAccess(resolved,true);continue};if(runCatching{d.exists()&&!d.isDirectory}.getOrDefault(false))remove(d);ownerAccess(d.parentFile?:return false,true);if(!runCatching{d.exists()}.getOrDefault(false)&&!runCatching{d.mkdir()}.getOrDefault(false))return false;ownerAccess(d,true);if(cacheable)checkedDirs.add(d.path)};if(cacheable&&key.isNotEmpty())checkedDirs.add(key);return true}
         while(true){try{din.readFully(header)}catch(_:EOFException){break};if(header.all{it==0.toByte()})break
             val rawName=str(header,0,100);val prefix=str(header,345,155);val base=if(prefix.isEmpty())rawName else "$prefix/$rawName";val type=header[156].toInt().toChar();val size=num(header,124,12);val mode=num(header,100,8).toInt() and 0x1ff;val rawLink=str(header,157,100)
-            if(type=='L'||type=='K'||type=='x'||type=='g'){if(size>Int.MAX_VALUE)throw IOException("Tar metadata muito grande");val data=ByteArray(size.toInt());din.readFully(data);val pad=(512-size%512)%512;if(pad>0)skipExact(din,pad);when(type){'L'->longName=String(data,Charsets.UTF_8).trimEnd('\u0000','\n');'K'->longLink=String(data,Charsets.UTF_8).trimEnd('\u0000','\n');'x'->local=pax(data);'g'->global=global+pax(data)};continue}
+            if(type=='L'||type=='K'||type=='x'||type=='g'){if(size>65536)throw IOException("Tar metadata excede 64 KB");val data=ByteArray(size.toInt());din.readFully(data);val pad=(512-size%512)%512;if(pad>0)skipExact(din,pad);when(type){'L'->longName=String(data,Charsets.UTF_8).trimEnd('\u0000','\n');'K'->longLink=String(data,Charsets.UTF_8).trimEnd('\u0000','\n');'x'->local=pax(data);'g'->global=global+pax(data)};continue}
             val meta=global+local;val name=meta["path"]?:longName?:base;val link=meta["linkpath"]?:longLink?:rawLink;val actualSize=meta["size"]?.toLongOrNull()?:size;val actualMode=meta["mode"]?.toIntOrNull(8)?.and(0x1ff)?:mode
             longName=null;longLink=null;local=emptyMap()
             val out=safePath(name);var consumed=false
@@ -585,10 +612,32 @@ object ConfinedFs {
  * nomeado em vez de corromper estado (TOCTOU symlink incluso).
  */
 object MaintenanceLock {
-    private val busy=java.util.concurrent.atomic.AtomicReference<String?>(null)
-    fun tryAcquire(owner:String):Boolean=busy.compareAndSet(null,owner)
-    fun release(owner:String){busy.compareAndSet(owner,null)}
-    fun holder():String?=busy.get()
+    data class HolderInfo(val owner:String,val acquiredAtMs:Long,val thread:Thread){val ageMs:Long get()=(System.currentTimeMillis()-acquiredAtMs).coerceAtLeast(0)}
+    private val busy=java.util.concurrent.atomic.AtomicReference<HolderInfo?>(null)
+    fun tryAcquire(owner:String):Boolean {
+        forceReleaseStale(Long.MAX_VALUE) // auto: so dono morto; idade e recuperacao manual
+        return busy.compareAndSet(null,HolderInfo(owner,System.currentTimeMillis(),Thread.currentThread()))
+    }
+    fun acquireWait(owner:String,timeoutMs:Long):Boolean {
+        val deadline=System.nanoTime()+timeoutMs.coerceAtLeast(0)*1_000_000L
+        if(tryAcquire(owner))return true
+        while(System.nanoTime()<deadline){
+            val remainingMs=((deadline-System.nanoTime())/1_000_000L).coerceAtLeast(1)
+            try{Thread.sleep(minOf(100L,remainingMs))}catch(_:InterruptedException){Thread.currentThread().interrupt();return false}
+            if(System.nanoTime()>=deadline)return false
+            if(tryAcquire(owner))return true
+        }
+        return false
+    }
+    fun release(owner:String){val current=busy.get();if(current?.owner==owner)busy.compareAndSet(current,null)}
+    fun holder():String?=busy.get()?.owner
+    fun holderInfo():HolderInfo?=busy.get()
+    /** Retorna o dono removido; lock antigo ou dono cuja thread morreu. */
+    fun forceReleaseStale(maxAgeMs:Long):String? {
+        val info=busy.get()?:return null
+        if(info.thread.isAlive&&info.ageMs<=maxAgeMs)return null
+        return if(busy.compareAndSet(info,null))info.owner else null
+    }
     fun isFree():Boolean=busy.get()==null
     /** Executa [block] com o lock; null se ocupado por outro dono. */
     fun <T> withLock(owner:String,block:()->T):T?{

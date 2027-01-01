@@ -2,6 +2,38 @@ package com.offtec.claudeterminal.core
 
 import java.io.File
 
+/** Regras puras da ponte guest/app. */
+object BridgeCore {
+    const val MAX_EXPORT_BYTES=500L*1024*1024
+    fun bridgeDepth(raw:String?):Int=raw?.toIntOrNull()?.coerceAtLeast(0)?:0
+    fun canBridge(raw:String?)=bridgeDepth(raw)<2
+    fun exportPath(path:String):String? {
+        if(!path.startsWith("/")||path.any{it.isISOControl()})return null
+        var depth=0
+        for(part in path.split('/').filter{it.isNotEmpty()&&it!="."}) when(part){".."->{depth--;if(depth<1)return null};else->depth++}
+        if(path.split('/').filter{it.isNotEmpty()&&it!="."}.firstOrNull()!="root")return null
+        val n=FilesCore.normalize(path)?:return null
+        if(n.split('/').any{FilesCore.isSensitive(it)})return null
+        return n.takeIf{it!=FilesCore.HOME}
+    }
+    fun exportResolvedPath(path:String):String? = exportPath(path)
+    /** Comando do Manual: uma linha so, sem controle (\r/\n executaria
+     *  comandos extras sem confirmacao e furaria o limite de rodadas). */
+    fun manualCommand(raw:String):String? {
+        val cmd=raw.trim()
+        if(cmd.isEmpty()||cmd.length>2000||cmd.any{it.isISOControl()||it.code in 0x202A..0x202E||it.code in 0x2066..0x2069})return null
+        return cmd
+    }
+    /** Pedidos unicos manual-<epoch>-<pid>.req / export-... (legado manual.req
+     *  aceito). Ordena por epoch/pid; app consome um por vez, em ordem. */
+    fun reqNames(names:List<String>,prefix:String):List<String> =
+        names.filter{it=="$prefix.req"||Regex("^"+prefix+"-\\d+-\\d+\\.req$").matches(it)}
+            .sortedWith(compareBy({it.removePrefix("$prefix").removeSuffix(".req").trim('-').substringBefore('-').toLongOrNull()?:0L},{it}))
+    fun mime(name:String):String=when(name.substringAfterLast('.',"").lowercase()){
+        "apk"->"application/vnd.android.package-archive";"pdf"->"application/pdf";"png"->"image/png";"jpg","jpeg"->"image/jpeg";"webp"->"image/webp";"gif"->"image/gif";"zip"->"application/zip";"txt","log"->"text/plain";"json"->"application/json";"mp4"->"video/mp4";"mp3"->"audio/mpeg";else->"application/octet-stream"
+    }
+}
+
 /** Atalhos rápidos do terminal: rótulo -> comando enviado ao agente. */
 object Shortcuts {
     val defaults = listOf(
@@ -33,7 +65,7 @@ object Shortcuts {
 object FilesCore {
     const val HOME = "/root"
     const val START = "/root/workspace"
-    private val sensitiveNames = setOf(".offtec-gateway.json", ".offtec-signatures.json", ".offtec-gateway.pid")
+    private val sensitiveNames = setOf(".offtec-gateway.json", ".offtec-signatures.json", ".offtec-gateway.pid", ".alforge", ".alforge-bridge", "gateway.env", ".codex", "auth.json")
     fun isSensitive(name: String): Boolean =
         name in sensitiveNames || name.startsWith(".offtec-") ||
         name == ".credentials.json" || name == "credentials.json"
@@ -166,6 +198,30 @@ object PermissionModes {
     fun claudeArgs(mode: String?): String = "--permission-mode ${valid(mode)}"
 }
 
+object AgentKind {
+    fun valid(kind:String?):String = if(kind=="codex") "codex" else "claude"
+    fun codexArgs(mode:String?):String = if(PermissionModes.valid(mode)=="bypassPermissions") "--yolo" else ""
+    fun codexCommand(mode:String?):String = "export CODEX_HOME=/root/.codex; if [ ! -f /root/.codex/auth.json ]; then /usr/local/bin/codex login --device-auth; fi; exec /usr/local/bin/codex --no-alt-screen${codexArgs(mode).let{if(it.isBlank())"" else " $it"}}"
+}
+/** Colar no terminal: multilinha/grande pede confirmacao (nao executa sem querer). */
+object PasteGuard {
+    fun needsConfirm(text:String):Boolean = text.contains('\n') || text.contains('\r') || text.length>2000
+    fun lineCount(text:String):Int = if(text.isEmpty()) 0 else text.replace("\r\n","\n").replace('\r','\n').count{it=='\n'}+1
+    /** Remove ESC (escape de bracketed paste) e quebras finais: colar nunca executa sozinho. */
+    fun sanitize(text:String):String = text.filter{(it=='\n'||it=='\t')||it.code !in 0..31&&it.code !in 127..159}.trimEnd(' ','\t','\r','\n')
+    fun preview(text:String):String = text.lineSequence().firstOrNull{it.isNotBlank()}?.trim()?.take(80).orEmpty()
+}
+object CodexPin {
+    const val VERSION="0.180.0"
+    const val URL="https://registry.npmjs.org/@openai/codex/-/codex-0.180.0-linux-arm64.tgz"
+    // A07 27/12: DNS do registry.npmjs.org falhou; espelho oficial npmmirror
+    // serve o mesmo tarball (hash pinado confere igual).
+    val URLS=listOf(URL,"https://registry.npmmirror.com/@openai/codex/-/codex-0.180.0-linux-arm64.tgz")
+    const val SHA256="c023b0091a4ecbd300f3dccdda38c65b325149569afd3b23878a151ee6372c12"
+    const val DOWNLOAD_BYTES=165824016L
+    const val EXTRACTED_BYTES=436339396L
+}
+
 /** Catálogo da Loja de ferramentas (grátis, downloads oficiais pinados). */
 object ToolStore {
     data class Tool(val id:String,val name:String,val category:String,val desc:String,val downloadMb:Int,val installedMb:Int,val core:Boolean=false,val needs:String="")
@@ -221,6 +277,18 @@ class ToolBusy {
     @Synchronized fun isEmpty():Boolean=states.isEmpty()
 }
 
+/** Servico em primeiro plano so para quando nada esta ativo: sessao rodando
+ *  ou subindo (iniciando/manutencao aguardando lock), loja ocupada ou
+ *  manutencao longa (setup/loja/compilar/codex). "assets" e escrita curta da
+ *  abertura e nao segura o servico (senao notificacao fica presa). */
+object ServiceBusy {
+    fun busy(agentRunning:Boolean,manualRunning:Boolean,agentState:String?,manualState:String?,maintenanceHolder:String?,storeBusy:Boolean):Boolean=
+        agentRunning||manualRunning||storeBusy||
+        agentState=="iniciando"||agentState=="manutencao"||
+        manualState=="iniciando"||manualState=="manutencao"||
+        (maintenanceHolder!=null&&maintenanceHolder!="assets")
+}
+
 /**
  * Epoca por terminal: cada attach() gera uma epoca nova; callbacks de saida
  * postados pela sessao antiga sao ignorados se a epoca ja trocou (Nova sessao).
@@ -261,16 +329,29 @@ class Utf8StreamDecoder {
 
 /** Prompt pronto p/ flush de comando pendente (zsh ALFORGE e fallback bash). */
 object TerminalPrompt {
-    private val ansi=Regex("\u001B\\[[0-9;]*[A-Za-z]")
+    private val ansi=Regex("\u001B\\[[0-9;?]*[A-Za-z]")
     fun manualReady(tail:String):Boolean{
         val clean=ansi.replace(tail.takeLast(600),"")
-        if(clean.contains("❯"))return true
         val last=clean.lines().lastOrNull{it.isNotBlank()}?.trimEnd().orEmpty()
         // bash sem rc OFFTEC: "root@host:~#" / "user@host:~$"; boas-vindas ALFORGE.
-        return last.endsWith("#")||last.endsWith("$")||last.contains("terminal manual")
+        return last.contains("❯")||last.endsWith("#")||last.endsWith("$")||last.contains("terminal manual")
     }
     fun agentReady(tail:String):Boolean=
-        tail.contains("❯")||tail.contains("Claude Code")||tail.contains("bypass permissions")
+        // So as ultimas 4 linhas nao vazias: banner/"Claude Code" no historico
+        // ou ❯ antigo durante streaming nao contam como prompt pronto.
+        ansi.replace(tail.takeLast(1200),"").lines().filter{it.isNotBlank()}.takeLast(4)
+            .any{it.contains("❯")||it.contains("bypass permissions")}
+}
+
+/** Corte de replay sem partir UTF-8 multibyte na fronteira do chunk. */
+object Utf8Chunks {
+    fun chunkEnd(bytes:ByteArray,at:Int,limit:Int):Int{
+        var end=minOf(bytes.size,at+limit)
+        // Recua enquanto o proximo byte for continuacao (10xxxxxx): o
+        // caractere comeca neste chunk e termina no proximo.
+        while(end>at&&end<bytes.size&&(bytes[end].toInt() and 0xC0)==0x80)end--
+        return if(end>at)end else minOf(bytes.size,at+limit)
+    }
 }
 
 /** CTRL armado por aba (Agente/Manual nao compartilham o estado). */
@@ -294,7 +375,7 @@ class TerminalCtrl {
 object UiNav {
     /**
      * Destino do botao Voltar por tela; null = comportamento padrao (sair).
-     * Sem chave, Providers volta p/ o terminal Manual (funciona sem API);
+     * Sem chave, Chaves de API volta p/ o terminal Manual (funciona sem API);
      * sem setup, telas internas voltam p/ o Setup.
      */
     fun backTarget(screen: String, setupReady: Boolean, hasKey: Boolean): String? = when (screen) {
@@ -310,6 +391,7 @@ object UiNav {
     fun statusLabel(kind: String, providerLabel: String, ended: Boolean): String = when {
         ended -> "● ENCERRADA"
         kind == "manual" -> "● MANUAL • zsh"
+        providerLabel.trim().equals("CODEX",true) -> "● CODEX"
         providerLabel.isBlank() -> "● SEM CHAVE"
         else -> "● " + providerLabel.trim().removePrefix("•").trim()
     }
